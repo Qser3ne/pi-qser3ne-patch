@@ -69,7 +69,7 @@
 
 ### Requirement: 有界快照和失败降级
 
-快照截断或部分无效时 MUST 不将已知计数当作精确总数；正数下界 SHALL 显示为 正在工作的 subagent：≥N。
+快照截断 SHALL 尝试按当前会话生命周期记录补全；补全仍不完整或数据部分无效时 MUST 不将已知计数当作精确总数，正数下界 SHALL 显示为 正在工作的 subagent：≥N。完整公开快照 MUST 保持无文件扫描的 RPC 路径。
 
 #### Scenario: RPC 失败或两秒内无响应
 
@@ -77,9 +77,38 @@
 - **THEN** SHALL 撤销后台覆盖，保留最新原生/前台状态
 - **AND** 不凭过去数值永久维持 working，后续变化事件可重新恢复
 
+#### Scenario: 第九个 workflow 步骤仍运行
+
+- **WHEN** 公开快照只含前八个已完成步骤且第九个子代理仍运行
+- **THEN** SHALL 从准确属于当前 session ID 或 session file 的生命周期记录恢复其运行计数
+- **AND** 父记录缺失时的公开步骤与物化子记录 MUST 不重复计数，磁盘已验证的子记录 SHALL 优先于任意深度的陈旧公开子树
+- **AND** 无法证明遗漏已补全时 MUST 保留下界标记，不把已可见的物化节点当作新增恢复
+
+#### Scenario: 补全失败、超时或会话替换
+
+- **WHEN** 文件读取失败、2000ms 内未完成或原会话关闭/替换
+- **THEN** SHALL 保留可验证的公开快照下界与最新原生/前台状态，不永久维持历史工作数
+- **AND** 超时或旧会话的迟到结果 MUST 不发布，补全过程中新到的变化 SHALL 合并后重新读取
+
+### Requirement: 生命周期补全安全与资源边界
+
+文件补全 SHALL 仅在 Linux 且可使用 `/proc/self/fd` 时以 no-follow 目录句柄逐级锚定访问；MUST 不在接口不可用时降级为存在祖先目录替换竞争的路径式读取。临时根 SHALL 支持 `PI_SUBAGENTS_TEMP_ROOT` 和当前用户默认临时目录，显式根可先规范化，后代符号链接 MUST 不被跟随。
+
+#### Scenario: 路径竞争或不支持的平台
+
+- **WHEN** run 目录被换为外部链接、状态文件是链接/特殊文件，或目录句柄访问不可用
+- **THEN** MUST 不读取越界状态，接口不可用时 SHALL 仅保留公开快照下界
+- **AND** 索引 SHALL 仅用于发现候选，不作为 running 或存活的证据；文件年龄 MUST 不用于猜测代理生死
+
+#### Scenario: 超限和失败读取
+
+- **WHEN** 每轮达到 256 个目录条目/候选、单文件超过 1 MiB、累计读取预算达到 8 MiB，或投影超过 4096 节点/32 层
+- **THEN** SHALL 有界停止并保留不完整标记，不把部分结果声称为精确总数
+- **AND** 已读取后发生错误的文件 MUST 仍消耗累计预算，不允许反复失败绕过上限
+
 ### Requirement: 兼容性和验收范围
 
-本能力 SHALL 基于 Pi 1.5.0、pi-subagents 0.84.0 与 herdr-core 0.1.14 已验证的消息形状；MUST 不把协议验收描述为未经执行的 Windows GUI 验收。
+本能力 SHALL 基于 Pi 1.5.0/1.5.2、pi-subagents 0.84.0 与 herdr-core 0.1.14 已验证的消息形状；生命周期补全 SHALL 支持原生 v3 及具有准确 sessionId 的无版本 workflow 包络，未知显式版本 MUST 降级。MUST 不把协议验收描述为未经执行的 Windows GUI 验收。
 
 #### Scenario: 上游版本或界面差异
 
