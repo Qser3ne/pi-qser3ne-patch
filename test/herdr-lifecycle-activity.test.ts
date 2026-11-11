@@ -68,6 +68,32 @@ test("unrelated indexed records do not falsely resolve omissions inside a visibl
   ], true), { count: 1, approximate: true });
 });
 
+test("missing workflow record cannot duplicate its public lane and indexed child", () => {
+  const s = snapshot([node("wf", "workflow", "running", [node("task-0", "step", "running")])]);
+  assert.deepEqual(projectLifecycleActivity(s, [record("child", "single", undefined, {
+    parentWorkflowRunId: "wf", workflowKey: "task-0",
+  })], false), { count: 1, approximate: true });
+});
+
+test("disk child completion replaces stale descendants inside an unknown intermediate run", () => {
+  const child = node("child", "subagent", "running", [node("step:0", "step", "running")]);
+  const middle = node("middle", "subagent", "complete", [node("step:0", "step", "complete", [child])]);
+  const s = snapshot([node("outer", "subagent", "running", [node("step:0", "step", "running", [middle])])]);
+  assert.deepEqual(projectLifecycleActivity(s, [
+    record("outer"), record("child", "single", [{ agent: "worker", status: "complete" }], { state: "complete" }),
+  ], false), { count: 1, approximate: true });
+});
+
+test("visible materialized subagent is not counted as recovery of an omitted descendant", () => {
+  const s = snapshot([node("wf", "workflow", "running", [
+    node("child", "subagent", "running", [node("step:0", "step", "running")]),
+  ])]);
+  assert.deepEqual(projectLifecycleActivity(s, [
+    record("wf", "workflow", [row(0, "running", { runId: "child", async: true })]),
+    record("child", "single", undefined, { parentWorkflowRunId: "wf", workflowKey: "task-0" }),
+  ], true), { count: 1, approximate: true });
+});
+
 test("node and depth budgets degrade without recursion crashes", () => {
   const huge = record("huge", "parallel", Array.from({ length: 5000 }, () => ({ agent: "worker", status: "running" })));
   const result = projectLifecycleActivity(snapshot([], 0), [huge], true);

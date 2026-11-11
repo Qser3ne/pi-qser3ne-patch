@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test, type TestContext } from "node:test";
-import { mkdtemp, mkdir, writeFile, symlink, rm } from "node:fs/promises";
+import fs, { mkdtemp, mkdir, writeFile, symlink, rm, rename } from "node:fs/promises";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readLifecycleActivity } from "../src/herdr-lifecycle-reader.ts";
@@ -110,6 +111,68 @@ test("a status replaced by a symlink between validation and open is rejected", a
   assert.deepEqual(await pending, { count: 0, approximate: true });
 });
 
+test("pinned run directory cannot be redirected by an ancestor swap-and-restore race", async (t) => {
+  const h = await fixture(t);
+  const steps = workflow().steps.map(s => ({ ...s, status: "completed", async: false }));
+  await h.put("wf", workflow({ steps }));
+  const outside = join(h.temp, "outside"), saved = join(h.temp, "saved-wf"), run = join(h.root, "wf");
+  await mkdir(outside);
+  await writeFile(join(outside, "status.json"), JSON.stringify(workflow({
+    steps: workflow().steps.map(s => ({ ...s, async: false })),
+  })));
+  let swapped = false;
+  const swap = async () => {
+    if (swapped) return;
+    swapped = true; await rename(run, saved); await symlink(outside, run);
+  };
+  const restore = async () => {
+    if (!swapped) return;
+    await rm(run); await rename(saved, run); swapped = false;
+  };
+  const originalLstat = fs.lstat, originalOpen = fs.open;
+  const statMock = t.mock.method(fs, "lstat", async (...args: Parameters<typeof fs.lstat>) => {
+    if (String(args[0]) === join(run, "status.json")) await swap();
+    return originalLstat(...args);
+  });
+  const openMock = t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
+    const status = String(args[0]).endsWith("/status.json");
+    if (status) await swap();
+    const handle = await originalOpen(...args);
+    if (status) await restore();
+    return handle;
+  });
+  syncBuiltinESMExports();
+  try { assert.equal((await h.read()).count, 0); }
+  finally { await restore(); statMock.mock.restore(); openMock.mock.restore(); syncBuiltinESMExports(); }
+});
+
+test("bytes already consumed by a failed read still spend the cumulative budget", async (t) => {
+  const h = await fixture(t);
+  await h.put("wf", workflow({ steps: workflow().steps.map(s => ({ ...s, async: false })) }));
+  for (let i = 0; i < 10; i++) await h.put(`large-${i}`, child({ runId: `large-${i}`, padding: "x".repeat(1024 * 1024 - 1024) }));
+  let actualBytes = 0;
+  const original = fs.open;
+  const mock = t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
+    const handle = await original(...args);
+    if (String(args[0]).endsWith("/status.json") && (await handle.stat()).size > 900 * 1024) {
+      const read = handle.read.bind(handle);
+      let calls = 0;
+      handle.read = (async (...readArgs: any[]) => {
+        if (calls++ > 0) throw new Error("Injected EOF-probe failure");
+        const result = await (read as any)(...readArgs);
+        actualBytes += result.bytesRead;
+        return result;
+      }) as typeof handle.read;
+    }
+    return handle;
+  });
+  syncBuiltinESMExports();
+  try {
+    assert.equal((await h.read()).approximate, true);
+    assert.ok(actualBytes <= 8 * 1024 * 1024, `consumed ${actualBytes} bytes`);
+  } finally { mock.mock.restore(); syncBuiltinESMExports(); }
+});
+
 test("total-byte budget cannot silently produce an exact partial count", async (t) => {
   const h = await fixture(t);
   await h.put("wf", workflow({ steps: workflow().steps.map(s => ({ ...s, async: false })) }));
@@ -124,6 +187,18 @@ test("abort during file I/O closes the opened handle and rejects", async (t) => 
   const pending = readLifecycleActivity(snapshot(), { root: h.root, sessionIds: ["parent"], signal: controller.signal });
   await gate.started; controller.abort(); gate.release();
   await assert.rejects(pending, { name: "AbortError" }); await gate.finished;
+});
+
+test("unavailable pinned directory support declines supplementation instead of using unsafe paths", async (t) => {
+  const h = await fixture(t); await h.put("wf", workflow()); await h.put("child", child());
+  const original = fs.open;
+  const mock = t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
+    if (String(args[0]) === "/") throw new Error("Pinned traversal unavailable");
+    return original(...args);
+  });
+  syncBuiltinESMExports();
+  try { assert.deepEqual(await h.read(), { count: 0, approximate: true }); }
+  finally { mock.mock.restore(); syncBuiltinESMExports(); }
 });
 
 test("pre-aborted reads stop without publishing a result", async (t) => {

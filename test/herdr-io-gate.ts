@@ -11,7 +11,7 @@ export function gateStatusOpen(t: TestContext) {
   const original = fs.open;
   let gated = false;
   const mock = t.mock.method(fs, "open", async (...args: Parameters<typeof fs.open>) => {
-    if (!gated && String(args[0]).endsWith("/wf/status.json")) {
+    if (!gated && String(args[0]).endsWith("/status.json")) {
       gated = true; entered(); await waiting;
       const handle = await original(...args);
       const close = handle.close.bind(handle);

@@ -30,19 +30,17 @@ export function projectLifecycleActivity(snapshot: unknown, records: readonly un
   }
   if (Array.isArray(source.runs)) for (const run of source.runs) index(run, 0);
   else approximate = true;
-  // Materialized workflow lanes have the lane key rather than the child run ID.
+  // Child-owned linkage remains useful when the coordinator file is missing.
+  const replacedLanes = new Set<object>();
   for (const [id, job] of jobs) {
-    if (job.mode !== "workflow") continue;
-    const children = publicRuns.get(id)?.children;
-    if (!Array.isArray(children)) continue;
-    for (const step of job.steps as unknown[]) {
-      if (!isRecord(step) || typeof step.runId !== "string" || !jobs.has(step.runId)) continue;
-      const lane = children.find((node) => isRecord(node) && node.id === step.workflowKey);
-      if (!isRecord(lane) || publicRuns.has(step.runId)) continue;
-      const single = jobs.get(step.runId)?.mode === "single";
-      publicRuns.set(step.runId, { ...lane, kind: "subagent", id: step.runId,
-        children: single ? [{ ...lane, id: "step:0", kind: "step" }] : lane.children });
-    }
+    if (typeof job.parentWorkflowRunId !== "string" || typeof job.workflowKey !== "string") continue;
+    const parent = publicRuns.get(job.parentWorkflowRunId);
+    const lane = Array.isArray(parent?.children) ? parent.children.find((node) =>
+      isRecord(node) && node.kind === "step" && node.id === job.workflowKey) : undefined;
+    if (!isRecord(lane)) continue;
+    replacedLanes.add(lane);
+    if (!publicRuns.has(id)) publicRuns.set(id, { ...lane, kind: "subagent", id,
+      children: job.mode === "single" ? [{ ...lane, id: "step:0", kind: "step" }] : lane.children });
   }
   function nested(nodes: unknown, depth: number): unknown[] {
     if (!Array.isArray(nodes)) return [];
@@ -51,8 +49,9 @@ export function projectLifecycleActivity(snapshot: unknown, records: readonly un
       if (--budget < 0 || depth > 32 || !isRecord(node)) { approximate = true; break; }
       // Each disk run is emitted once at the top level, including materialized children.
       if ((node.kind === "subagent" || node.kind === "workflow") && jobs.has(String(node.id))) continue;
+      if (replacedLanes.has(node)) continue;
       approximate = true; // Lifecycle files cannot prove the completeness of nested event projections.
-      result.push(node);
+      result.push({ ...node, children: nested(node.children, depth + 1) });
     }
     return result;
   }
@@ -60,9 +59,8 @@ export function projectLifecycleActivity(snapshot: unknown, records: readonly un
   for (const [id, job] of jobs) {
     if (--budget < 0) { approximate = true; break; }
     const visible = publicRuns.get(id);
-    const visibleSteps = Array.isArray(visible?.children) ? visible.children.filter((n) => isRecord(n) && n.kind === "step") as Row[] : [];
+    const visibleChildren = Array.isArray(visible?.children) ? visible.children.filter(isRecord) : [];
     const steps = job.steps as unknown[];
-    if (visible) recovered += Math.max(0, steps.length - visibleSteps.length);
     const children: unknown[] = [];
     for (const [offset, raw] of steps.entries()) {
       if (--budget < 0) { approximate = true; break; }
@@ -70,10 +68,13 @@ export function projectLifecycleActivity(snapshot: unknown, records: readonly un
         approximate = true;
         continue;
       }
+      const stepId = typeof raw.workflowKey === "string" ? raw.workflowKey
+        : typeof raw.runId === "string" ? raw.runId : `step:${offset}`;
+      const old = visibleChildren.find((node) => node.id === stepId ||
+        ((node.kind === "subagent" || node.kind === "workflow") && node.id === raw.runId));
+      if (visible && !old) recovered++;
       // The materialized record, not the coordinator's possibly stale step, owns its agents.
       if (job.mode === "workflow" && typeof raw.runId === "string" && jobs.has(raw.runId)) continue;
-      const stepId = typeof raw.workflowKey === "string" ? raw.workflowKey : `step:${offset}`;
-      const old = visibleSteps.find((step) => step.id === stepId);
       if (raw.children !== undefined) approximate = true;
       if (job.mode === "workflow" && raw.async === true && typeof raw.runId === "string") approximate = true;
       children.push({ id: stepId, kind: "step", state: job.state === "queued" || job.state === "pending" ? "queued" : raw.status, agent: raw.agent,
@@ -87,7 +88,7 @@ export function projectLifecycleActivity(snapshot: unknown, records: readonly un
   for (const [id, node] of publicRuns) {
     if (!jobs.has(id)) {
       approximate = true;
-      runs.push(node);
+      runs.push(...nested([node], 0));
     }
   }
   if (typeof omitted.children !== "number" || omitted.children > recovered) approximate = true;
