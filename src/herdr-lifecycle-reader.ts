@@ -34,7 +34,9 @@ export async function readLifecycleActivity(snapshot: unknown, options: {
   const fallback = () => ({ ...countRunningSubagents(snapshot), approximate: true });
   const owners = new Set(options.sessionIds.filter((id) => typeof id === "string" && id.length > 0));
   if (!owners.size) return fallback();
-  const root = resolve(options.root ?? defaultRoot());
+  let root: string;
+  try { root = await realpath(resolve(options.root ?? defaultRoot())); }
+  catch { signal?.throwIfAborted(); return fallback(); }
   let complete = true;
   let totalBytes = 0;
   const ids = new Set<string>();
@@ -46,7 +48,7 @@ export async function readLifecycleActivity(snapshot: unknown, options: {
     if (isRecord(run)) add(run.id);
   }
   try {
-    // Canonical root is the trust anchor. Reject symlinked roots rather than following a replacement.
+    // Canonicalize the explicitly trusted root once (e.g. macOS /tmp); descendants cannot escape it.
     if (!(await lstat(root)).isDirectory() || await realpath(root) !== root) return fallback();
     const index = join(root, ".active-runs");
     if (!(await lstat(index)).isDirectory() || await realpath(index) !== index) throw new Error("Unsafe index");
@@ -96,9 +98,11 @@ export async function readLifecycleActivity(snapshot: unknown, options: {
         data = JSON.parse(buffer.subarray(0, bytes).toString("utf8"));
       } finally { await handle.close(); }
       signal?.throwIfAborted();
-      if (!isRecord(data) || data.runId !== id || data.lifecycleArtifactVersion !== 3 || typeof data.sessionId !== "string") throw new Error("Unsupported lifecycle record");
+      if (!isRecord(data) || data.runId !== id || typeof data.sessionId !== "string") throw new Error("Unsupported lifecycle record");
+      // 0.84 workflow coordinators omit the version field; native child artifacts carry v3.
+      if (data.lifecycleArtifactVersion !== 3 && !(data.lifecycleArtifactVersion === undefined && data.mode === "workflow")) throw new Error("Unsupported lifecycle version");
       if (!owners.has(data.sessionId)) continue;
-      records.push(data);
+      records.push({ ...data, lifecycleArtifactVersion: 3 });
       if (data.mode === "workflow" && Array.isArray(data.steps)) {
         for (const step of data.steps.slice(0, 4096)) {
           if (isRecord(step) && step.async === true && typeof step.runId === "string") add(step.runId);

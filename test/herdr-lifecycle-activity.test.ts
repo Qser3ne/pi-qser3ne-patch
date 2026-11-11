@@ -55,6 +55,19 @@ test("keeps public nested agents missing from lifecycle and does not claim compl
   assert.deepEqual(projectLifecycleActivity(s, [record("outer")], true), { count: 2, approximate: true });
 });
 
+test("queued launch placeholders cannot count as actually running agents", () => {
+  assert.deepEqual(projectLifecycleActivity(snapshot([], 0), [
+    record("queued", "single", [{ agent: "worker", status: "running" }], { state: "queued" }),
+  ], true), { count: 0, approximate: false });
+});
+
+test("unrelated indexed records do not falsely resolve omissions inside a visible nested tree", () => {
+  const s = snapshot([node("wf", "workflow", "running", [node("task-0", "step", "complete")])]);
+  assert.deepEqual(projectLifecycleActivity(s, [
+    record("wf", "workflow", [row(0)]), record("another"),
+  ], true), { count: 1, approximate: true });
+});
+
 test("node and depth budgets degrade without recursion crashes", () => {
   const huge = record("huge", "parallel", Array.from({ length: 5000 }, () => ({ agent: "worker", status: "running" })));
   const result = projectLifecycleActivity(snapshot([], 0), [huge], true);

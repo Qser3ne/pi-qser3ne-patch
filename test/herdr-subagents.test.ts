@@ -1,9 +1,13 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
+import { rm } from "node:fs/promises";
+import { setImmediate } from "node:timers/promises";
 import { test, type TestContext } from "node:test";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import type { ProgramStatus } from "@earendil-works/pi-tui";
 import install from "../src/herdr-subagents.ts";
+import { truncatedFixture } from "./herdr-truncated-fixture.ts";
+import { gateStatusOpen } from "./herdr-io-gate.ts";
 
 const snapshot = (count: number) => ({
   kind: "pi-subagents.async-status-snapshot", version: 1, generatedAt: 1000,
@@ -28,7 +32,8 @@ function fixture(t: TestContext, opts: { mode?: string; tty?: boolean; herdr?: b
   const bus = new EventEmitter();
   const requests: any[] = [];
   const reports: ProgramStatus[] = [];
-  const terminal = { setProgramStatus: (status: ProgramStatus) => { reports.push({ ...status }); } };
+  const waiters: ((status: ProgramStatus) => void)[] = [];
+  const terminal = { setProgramStatus: (status: ProgramStatus) => { reports.push({ ...status }); waiters.shift()?.({ ...status }); } };
   const original = terminal.setProgramStatus;
   const handlers = new Map<string, ((event: any, ctx: any) => any)[]>();
   const widgets = new Map();
@@ -54,7 +59,8 @@ function fixture(t: TestContext, opts: { mode?: string; tty?: boolean; herdr?: b
     bus.emit(`subagents:rpc:v1:reply:${request.requestId}`, { version: 1, requestId: request.requestId, success: true,
       data: { text: "status", details: { mode: "management", results: [] }, fleet: { version: 1, totalActive: 99, omitted: 0, entries: [] }, asyncSnapshot: snapshot(count) }, ...extra });
   };
-  return { bus, requests, terminal, original, reports, ctx, widgets, emit, flush, reply, last: () => reports.at(-1) };
+  return { bus, requests, terminal, original, reports, ctx, widgets, emit, flush, reply, last: () => reports.at(-1),
+    nextReport: () => new Promise<ProgramStatus>((resolve) => waiters.push(resolve)) };
 }
 
 test("restores background working on startup and counts 2→1→0 after parent settles", async (t) => {
@@ -69,6 +75,72 @@ test("restores background working on startup and counts 2→1→0 after parent s
   }
   assert.deepEqual(h.last(), { state: "done", app: "pi", message: "main" });
   assert.equal(h.widgets.size, 0);
+});
+
+test("truncated ninth child keeps parent working and completion restores its native status", async (t) => {
+  const disk = await truncatedFixture(t);
+  const h = fixture(t);
+  await h.emit("session_start"); h.flush();
+  h.terminal.setProgramStatus({ state: "done", app: "pi", message: "parent" });
+  const working = h.nextReport();
+  h.reply(undefined, 0, { data: { asyncSnapshot: disk.snapshot } });
+  assert.deepEqual(await working, { state: "working", app: "pi", message: "正在工作的 subagent：1" });
+  await disk.update(false);
+  h.bus.emit("subagent:jobs-changed", {}); h.flush();
+  const done = h.nextReport();
+  h.reply(undefined, 0, { data: { asyncSnapshot: disk.snapshot } });
+  assert.deepEqual(await done, { state: "done", app: "pi", message: "parent" });
+});
+
+test("changes during lifecycle I/O are coalesced and reread after it completes", async (t) => {
+  const disk = await truncatedFixture(t); const h = fixture(t); const gate = gateStatusOpen(t);
+  await h.emit("session_start"); h.flush();
+  h.reply(undefined, 0, { data: { asyncSnapshot: disk.snapshot } }); await gate.started;
+  h.bus.emit("subagent:jobs-changed", {}); h.flush();
+  assert.equal(h.requests.length, 1);
+  const working = h.nextReport(); gate.release(); await working;
+  h.flush(); assert.equal(h.requests.length, 2);
+  h.reply(undefined, 0); assert.equal(h.last()?.state, "idle");
+});
+
+test("shutdown and replacement ignore a late lifecycle read from the previous session", async (t) => {
+  const disk = await truncatedFixture(t); const h = fixture(t); const gate = gateStatusOpen(t);
+  await h.emit("session_start"); h.flush();
+  h.reply(undefined, 0, { data: { asyncSnapshot: disk.snapshot } }); await gate.started;
+  await h.emit("session_shutdown", { reason: "reload" });
+  await h.emit("session_start", { reason: "reload" }); h.flush(); h.reply(undefined, 0);
+  h.terminal.setProgramStatus({ state: "done", app: "pi", message: "replacement" });
+  const before = h.reports.length;
+  gate.release(); await gate.finished; await setImmediate();
+  assert.equal(h.reports.length, before);
+  assert.equal(h.last()?.message, "replacement");
+});
+
+test("blocked has priority over lifecycle completion and corrupt data drops stale background work", async (t) => {
+  const disk = await truncatedFixture(t); const h = fixture(t); const gate = gateStatusOpen(t);
+  await h.emit("session_start"); h.flush();
+  h.reply(undefined, 0, { data: { asyncSnapshot: disk.snapshot } }); await gate.started;
+  h.terminal.setProgramStatus({ state: "blocked", app: "pi", kind: "question" });
+  const blocked = h.nextReport(); gate.release();
+  assert.equal((await blocked).kind, "question");
+  h.terminal.setProgramStatus({ state: "done", app: "pi" });
+  assert.equal(h.last()?.message, "正在工作的 subagent：1");
+  await rm(disk.root, { recursive: true });
+  h.bus.emit("subagent:jobs-changed", {}); h.flush();
+  const done = h.nextReport(); h.reply(undefined, 0, { data: { asyncSnapshot: disk.snapshot } });
+  assert.equal((await done).state, "done");
+});
+
+test("lifecycle deadline releases pending work and ignores the timed-out read", async (t) => {
+  const disk = await truncatedFixture(t); const h = fixture(t); const gate = gateStatusOpen(t);
+  await h.emit("session_start"); h.flush(); h.reply(undefined, 1);
+  h.terminal.setProgramStatus({ state: "done", app: "pi" });
+  h.bus.emit("subagent:jobs-changed", {}); h.flush();
+  h.reply(undefined, 0, { data: { asyncSnapshot: disk.snapshot } }); await gate.started;
+  t.mock.timers.tick(2000); assert.equal(h.last()?.state, "done");
+  const before = h.reports.length;
+  gate.release(); await gate.finished; await setImmediate();
+  assert.equal(h.reports.length, before);
 });
 
 test("coalesces events and retains one refresh arriving during an in-flight request", async (t) => {

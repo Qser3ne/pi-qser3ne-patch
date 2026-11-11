@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import type { ExtensionAPI } from "@earendil-works/pi-coding-agent";
 import { countRunningSubagents, createForegroundTracker, isRecord, type ActivityCount } from "./herdr-activity.ts";
 import { attachHerdrStatusBridge } from "./herdr-status-bridge.ts";
+import { readLifecycleActivity } from "./herdr-lifecycle-reader.ts";
 
 const WIDGET_KEY = "qser3ne-herdr-subagents:terminal";
 const REQUEST_EVENT = "subagents:rpc:v1:request";
@@ -45,6 +46,8 @@ export default function herdrSubagents(pi: ExtensionAPI): void {
     let pending: { cancel(): void } | undefined;
     let dirty = false;
     const subscriptions: (() => void)[] = [];
+    const sessionIds = [ctx.sessionManager.getSessionId(), ctx.sessionManager.getSessionFile?.()]
+      .filter((id): id is string => typeof id === "string" && !!id);
     const publish = () => terminalBridge.setActivity(background.count + foreground.count, background.approximate);
 
     function refresh(): void {
@@ -62,19 +65,38 @@ export default function herdrSubagents(pi: ExtensionAPI): void {
       dirty = false;
       const requestId = randomUUID();
       let finished = false;
+      let received = false;
+      const controller = new AbortController();
       let timeout: ReturnType<typeof setTimeout>;
       let unsubscribe = () => {};
-      const finish = (snapshot?: unknown) => {
+      const commit = (activity: ActivityCount) => {
         if (finished) return;
         finished = true;
         clearTimeout(timeout);
         unsubscribe();
         pending = undefined;
         if (disposed) return;
-        // Failure drops only our background overlay, never changes parent/foreground state.
-        background = snapshot === undefined ? { count: 0, approximate: false } : countRunningSubagents(snapshot);
+        background = activity;
         publish();
         if (dirty) refresh();
+      };
+      const finish = (snapshot?: unknown) => {
+        if (received || finished) return;
+        received = true;
+        unsubscribe();
+        const activity = snapshot === undefined ? { count: 0, approximate: false } : countRunningSubagents(snapshot);
+        const omitted = isRecord(snapshot) && snapshot.kind === "pi-subagents.async-status-snapshot"
+          && snapshot.version === 1 && isRecord(snapshot.omitted) ? snapshot.omitted : undefined;
+        if (!omitted || !(Number(omitted.runs) > 0 || Number(omitted.children) > 0 || omitted.byteLimitExceeded === true)) {
+          commit(activity);
+          return;
+        }
+        // Keep one pending pipeline through I/O as well as RPC, with a separate bounded read deadline.
+        clearTimeout(timeout);
+        timeout = setTimeout(() => { controller.abort(); commit(activity); }, 2000);
+        timeout.unref?.();
+        void readLifecycleActivity(snapshot, { sessionIds, signal: controller.signal })
+          .then(commit, () => commit(activity));
       };
       unsubscribe = pi.events.on(`${REPLY_PREFIX}${requestId}`, (raw) => {
         if (!isRecord(raw) || raw.version !== 1 || raw.requestId !== requestId) return;
@@ -82,7 +104,7 @@ export default function herdrSubagents(pi: ExtensionAPI): void {
       });
       timeout = setTimeout(() => finish(), 2000);
       timeout.unref?.();
-      pending = { cancel() { finished = true; clearTimeout(timeout); unsubscribe(); } };
+      pending = { cancel() { finished = true; clearTimeout(timeout); unsubscribe(); controller.abort(); } };
       try {
         pi.events.emit(REQUEST_EVENT, { version: 1, requestId, method: "status" });
       } catch {

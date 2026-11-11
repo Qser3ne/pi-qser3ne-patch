@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Recover running herdr subagents omitted by bounded status snapshots using current-session, size-limited lifecycle reads; keep the normal RPC-only path and event-driven refresh.
+- Preserve workflow/child deduplication, waiting-state priority and native completion status; bound file reads and ignore cancelled, timed-out or replaced-session results.
+
 - Change statusline token totals and CH from a rolling 24-hour window to today since local midnight; preserve the `usage24h` configuration key and independent token query commands.
 
 - Remove the rolling-token total's `~` warning prefix; keep collected totals, cache rates and warning details unchanged.

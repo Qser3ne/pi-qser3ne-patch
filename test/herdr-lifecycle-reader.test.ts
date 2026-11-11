@@ -4,6 +4,7 @@ import { mkdtemp, mkdir, writeFile, symlink, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { readLifecycleActivity } from "../src/herdr-lifecycle-reader.ts";
+import { gateStatusOpen } from "./herdr-io-gate.ts";
 
 const snapshot = (id = "wf") => ({ kind: "pi-subagents.async-status-snapshot", version: 1,
   omitted: { runs: 0, children: 1, byteLimitExceeded: false },
@@ -30,6 +31,16 @@ test("reads ninth workflow child without counting its materialized record twice"
   const h = await fixture(t); await h.put("wf", workflow()); await h.put("child", child());
   assert.deepEqual(await h.read(), { count: 1, approximate: false });
 });
+test("accepts the installed 0.84 unversioned workflow envelope only with exact session ownership", async (t) => {
+  const h = await fixture(t);
+  const wf: any = workflow(); delete wf.lifecycleArtifactVersion;
+  await h.put("wf", wf); await h.put("child", child());
+  assert.deepEqual(await h.read(), { count: 1, approximate: false });
+  delete wf.sessionId; await h.put("wf", wf);
+  const result = await h.read();
+  assert.equal(result.count, 1); assert.equal(result.approximate, true);
+});
+
 test("accepts exact UUID or session-file identity but rejects similar foreign paths", async (t) => {
   const h = await fixture(t);
   await h.put("wf", workflow({ sessionId: "/sessions/parent.jsonl" }));
@@ -38,6 +49,13 @@ test("accepts exact UUID or session-file identity but rejects similar foreign pa
   assert.deepEqual(await h.read(snapshot(), ["parent", "/sessions/parent.jsonl"]), { count: 1, approximate: false });
   assert.equal((await h.read(snapshot(), ["parent"])).count, 0);
 });
+test("normal symlinked ancestors of the configured temp root are canonicalized once", async (t) => {
+  const h = await fixture(t); await h.put("wf", workflow()); await h.put("child", child());
+  const alias = join(h.temp, "alias"); await symlink(h.root, alias);
+  // The trusted explicit root may be an alias; run directories below its canonical anchor may not.
+  assert.deepEqual(await readLifecycleActivity(snapshot(), { root: alias, sessionIds: ["parent"] }), { count: 1, approximate: false });
+});
+
 test("supports configured temporary root without hardcoding uid paths", async (t) => {
   const h = await fixture(t); await h.put("wf", workflow()); await h.put("child", child());
   const old = process.env.PI_SUBAGENTS_TEMP_ROOT; process.env.PI_SUBAGENTS_TEMP_ROOT = h.temp;
@@ -83,6 +101,31 @@ test("oversized files and directory-entry budget degrade instead of scanning wit
   const result = await h.read();
   assert.equal(result.count, 1); assert.equal(result.approximate, true);
 });
+test("a status replaced by a symlink between validation and open is rejected", async (t) => {
+  const h = await fixture(t); await h.put("wf", workflow());
+  const outside = join(h.temp, "outside.json"); await writeFile(outside, JSON.stringify(workflow()));
+  const gate = gateStatusOpen(t); const pending = h.read(); await gate.started;
+  await rm(join(h.root, "wf", "status.json")); await symlink(outside, join(h.root, "wf", "status.json"));
+  gate.release();
+  assert.deepEqual(await pending, { count: 0, approximate: true });
+});
+
+test("total-byte budget cannot silently produce an exact partial count", async (t) => {
+  const h = await fixture(t);
+  await h.put("wf", workflow({ steps: workflow().steps.map(s => ({ ...s, async: false })) }));
+  for (let i = 0; i < 10; i++) await h.put(`large-${i}`, child({ runId: `large-${i}`, padding: "x".repeat(1024 * 1024 - 1024) }));
+  const result = await h.read();
+  assert.equal(result.approximate, true); assert.ok(result.count >= 1 && result.count < 11);
+});
+
+test("abort during file I/O closes the opened handle and rejects", async (t) => {
+  const h = await fixture(t); await h.put("wf", workflow());
+  const gate = gateStatusOpen(t); const controller = new AbortController();
+  const pending = readLifecycleActivity(snapshot(), { root: h.root, sessionIds: ["parent"], signal: controller.signal });
+  await gate.started; controller.abort(); gate.release();
+  await assert.rejects(pending, { name: "AbortError" }); await gate.finished;
+});
+
 test("pre-aborted reads stop without publishing a result", async (t) => {
   const h = await fixture(t); const controller = new AbortController(); controller.abort();
   await assert.rejects(readLifecycleActivity(snapshot(), { root: h.root, sessionIds: ["parent"], signal: controller.signal }), { name: "AbortError" });

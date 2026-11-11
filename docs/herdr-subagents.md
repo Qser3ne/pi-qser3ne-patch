@@ -6,6 +6,14 @@ working 状态、运行数口径、启用条件、等待优先级与失败降级
 
 本功能从本包唯一入口 `src/index.ts` 初始化。若 Pi 已加载**包含本次变更的本地源码**，执行 `/reload` 即可；若加载的是 Git/npm 安装副本，必须先更新那个副本，单改开发仓库或只执行 `/reload` 不会更新安装提交。本次开发没有修改全局安装、settings 或其他仓库。
 
+## 截断快照补全
+
+公开状态快照默认只保留有限子节点。截断时，本补丁会只读当前用户临时根中的活动索引及当前会话生命周期状态，补回第九项及之后实际 running 的子代理；完整快照仍走原 RPC 路径，不增加文件扫描或周期轮询。
+
+兼容 pi-subagents 0.84.0 的原生 v3 状态和不带版本字段的 workflow 状态，两者均要求准确匹配当前 session ID 或 session file。`PI_SUBAGENTS_TEMP_ROOT` 非空时使用指定临时根，否则采用当前用户临时目录。未知版本、路径越界、损坏或超限文件不作为完整数据；已知正数仍以 `≥N` 表示下界。文件不可用时不能保证恢复被截掉的代理，保留原有失败降级，不编造运行数量。
+
+补全只影响 herdr 根状态，不改变 `peer_list` 中父会话自身的 idle/busy 语义。开发分支通过测试不代表已安装 Git 固定版本自动生效；安装或加载修复版本后需在合适时机 `/reload`。不要为了更新状态而中止正在运行的子代理。
+
 ## 验证
 
 ```bash
@@ -39,6 +47,19 @@ herdr-core keys herdr-subagent-qa ctrl+d
 # 等待 get 显示 state=finished 后再删除，不能删除仍运行的终端。
 herdr-core rm herdr-subagent-qa
 ```
+
+### 截断场景离线协议验收
+
+同样可用 `tests/helpers/herdr-truncated-driver.mjs` 替换上方驱动，在独立测试终端执行：
+
+```text
+/herdr-truncated-count 1   # 前八项完成，第九项 running：working/count 1
+/herdr-truncated-block 1   # blocked/question
+/herdr-truncated-block 0   # working/count 1
+/herdr-truncated-count 0   # done / truncated QA
+```
+
+驱动只写自己的可删除临时夹具；不调用模型、不启动真实子代理。herdr 会拒绝向 blocked 终端直接 send；确认这是独立夹具的模拟等待后，用 `herdr-core send --force <测试终端> '/herdr-truncated-block 0'` 解除。不要对真实用户问卷这样操作。用完正常退出并删除独立测试终端。
 
 2026-11-08 已在 Ubuntu、Node.js 22.23.4、Pi 1.5.0、herdr-core 0.1.14 上执行上述验收；额外同时加载 `pi-herdr-ask/src/index.ts` 与该仓库的真实问卷驱动，观察到：
 

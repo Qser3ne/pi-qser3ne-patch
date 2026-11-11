@@ -62,7 +62,7 @@ export function projectLifecycleActivity(snapshot: unknown, records: readonly un
     const visible = publicRuns.get(id);
     const visibleSteps = Array.isArray(visible?.children) ? visible.children.filter((n) => isRecord(n) && n.kind === "step") as Row[] : [];
     const steps = job.steps as unknown[];
-    recovered += Math.max(0, steps.length - visibleSteps.length);
+    if (visible) recovered += Math.max(0, steps.length - visibleSteps.length);
     const children: unknown[] = [];
     for (const [offset, raw] of steps.entries()) {
       if (--budget < 0) { approximate = true; break; }
@@ -76,7 +76,7 @@ export function projectLifecycleActivity(snapshot: unknown, records: readonly un
       const old = visibleSteps.find((step) => step.id === stepId);
       if (raw.children !== undefined) approximate = true;
       if (job.mode === "workflow" && raw.async === true && typeof raw.runId === "string") approximate = true;
-      children.push({ id: stepId, kind: "step", state: raw.status, agent: raw.agent,
+      children.push({ id: stepId, kind: "step", state: job.state === "queued" || job.state === "pending" ? "queued" : raw.status, agent: raw.agent,
         children: nested(old?.children, 1) });
     }
     // An empty/malformed agent run is not proof that an agent actually started.
