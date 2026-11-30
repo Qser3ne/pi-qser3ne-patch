@@ -1,55 +1,55 @@
-# 今日 token 状态栏：启用与验收
+# 今日 token 原生状态项：启用与验收
 
-当前行为的唯一档案见 [rolling-token-status](archive/rolling-token-status/archive.md)。
+本页及 [原版 footer 设计](superpowers/specs/2026-11-30-native-footer-design.md) 取代历史 [rolling-token-status 档案](archive/rolling-token-status/archive.md) 中的第三方布局、菜单和配置约定。
 
 ## 启用前
 
-本包提供唯一状态栏 owner 和 `/statusline`，保留原有 `~/.pi/agent/pi-statusline.json`。备份 `~/.pi/agent/settings.json`，将独立状态栏的 packages 项改成（保留实际版本）：
+本包不再接管 footer，也不再注册 `/statusline`；今日统计通过 `ctx.ui.setStatus("today-token-usage", ...)` 发布。额度、Fast、Daybreak、token 速度仍保留。
+
+独立 pi-statusline 必须保持禁用或移除，否则它仍会覆盖原版 footer。可保留原 packages 项及实际版本：
 
 ```json
 { "source": "npm:@narumitw/pi-statusline@0.50.2", "extensions": [] }
 ```
 
-保持独立 `pi-token-usage` 启用，它继续提供 `/token` 和 `/token-usage`。不要同时加载两个 pi-qser3ne-patch 来源，也不要额外启用其他 footer owner。
+不再读取 `pi-statusline.json`，无需删除该文件。保持独立 `pi-token-usage` 启用以提供 `/token`、`/token-usage`。不要同时加载两个本包来源或其他 footer owner。
 
 ### 本地开发目录
 
-只修改开发目录不会改变当前固定 Git 安装副本。希望使用本地开发版时，先用 `pi list` 确认旧本包来源，移除精确来源，再安装本地目录：
+修改开发目录不会改变当前固定 Git 安装副本。希望使用本地开发版时，先用 `pi list` 确认旧本包来源，备份个人 settings.json，再移除精确来源并安装本地目录：
 
 ```sh
 pi remove <pi-list-中原-pi-qser3ne-patch-的完整来源>
-pi install /home/qser3ne/application/pi-extensions/pi-qser3ne-patch
+pi install /home/qser3ne-cr/application/pi-extensions/pi-qser3ne-patch
 ```
 
-不要删除开发目录；本地安装直接引用该目录。确认独立状态栏入口已经禁用，再 `/reload`。
+本地安装直接引用该目录，不要删除源码。确认独立状态栏已禁用，再执行 `/reload`；若旧会话仍保留自定义 footer，则重启 Pi。
 
 ### 固定 Git 安装副本
 
-代码经用户授权推送后，安装经过验证的新完整提交哈希，替换旧的本包来源；确保没有残留第二个本包入口，再 `/reload`。本轮开发不会自动推送，也不会修改全局设置、安装副本或凭据。
+经用户授权提交、推送后，安装经过验证的新完整提交，替换旧来源后重载。本轮只修改开发仓库，不自动提交、推送或更改全局配置、安装副本与凭据。
 
-## 显示与配置
+## 显示与统计
 
 ```text
-🪟 ctx 42.0%/272k  📊 12.3M CH 85.2%  🕒 16:42
+📊 today 12.3M CH 85.2%
 ```
 
-- 段名保留 `usage24h` 以兼容已有配置；统计实际为本机时区今日 00:00 至当前，只有一个 `📊` 图标，不显示时间范围文字。
-- 旧布局有 `context` 时自动在其后插入，仅在内存生效，不自动改写配置文件；空布局或没有 context 的旧布局不插入。
-- `/statusline → Advanced → Custom layout` 可隐藏、移动或换行；菜单保存后隐藏状态在重载后仍有效。
-- 修改图标：`"segmentText": { "usage24h": { "prefix": "📊 ", "suffix": "" } }`。
-- 手动 JSON 隐藏：从 `segments` 移除 `usage24h`，并保留 `segmentText.usage24h`（可设为 `{}`）表示这是显式配置，防止按旧布局自动插回。
-- 如只想改图标并继续显示，必须同时在 `segments` 的目标位置显式加入 `usage24h`。
-- `…` 为加载中，`0 CH —` 为没有用量或输入分母为零，`unavailable` 为查询失败；报告含扫描/缓存/协调警告时仍直接显示总量和缓存率，不添加 `~`。
-- `CH` 是窗口总缓存读取除以窗口总输入（普通输入＋缓存读取＋缓存写入），不包含输出，不是单次请求命中率。
-
-仅统计当前模型列表的本机已保存历史，从运行 Pi 的本机时区今日 00:00 至查询开始时刻，两端包含，跨日后下一次刷新从新一天零点重新统计；并非所有机器的用量或服务商账单。内存和 `pi-token-usage/cache-v1` 磁盘快照复用，后台扫描不在 render 内运行。完成轮次/agent 后合并刷新（250ms），每 60 秒刷新以观察其他会话和日期变化。独立 `/token 24h` 与 `/token-usage` 仍为滚动近 24 小时，不再与状态栏使用同一时间窗口。
+- `…` 为加载中，`0 CH —` 为无用量或输入分母为零，`unavailable` 为查询失败。
+- 范围是运行 Pi 的本机时区今日 00:00 至查询开始时刻，两端包含；跨午夜后下一次刷新重算。
+- 仅统计当前模型列表中模型的本机跨项目、跨会话已保存历史，不是服务商账单。
+- CH = 总缓存读取 / 总输入（普通输入 + 缓存读取 + 缓存写入），不包含输出，不是单次请求命中率。
+- 扫描、缓存或协调警告不改变总量文本，也不添加 `~`；扫描异步进行，不在 render 内访问磁盘。
+- 复用内存和 `pi-token-usage/cache-v1` 磁盘快照；轮次/agent 结束及模型变化后合并刷新（250ms），每 60 秒刷新。
+- 会话开始、切换、树导航时重建状态；关闭时清理定时器与状态，旧查询不会发布到新会话。非 TUI 不扫描或显示。
+- 独立 `/token 24h`、`/token-usage` 仍为滚动近 24 小时，不能与今日统计直接对照。
+- 原版 footer 决定位置、排序、颜色、截断；不再提供第三方自定义布局、图标或隐藏菜单，窄屏可能看不到全部状态。
 
 ## 离线验收
 
-1. 启用后确认 `/statusline`、`/fast`、`/usage` 没有重复编号，其他扩展状态仍存在。
-2. 在足够宽的终端确认 `context → 📊 总量 CH 缓存率 → time`。
-3. 用离线历史夹具核对今日零点及当前端点计入、昨日和未来记录排除，确认总量 K/M/B 紧凑格式及 CH 一位小数；跨午夜后等待下一次刷新确认只累计新一天。不要用 `/token 24h` 的数值直接对照今日统计。
-4. 调窄终端确认不越界，上下文优先保留；用菜单隐藏/重载/重新显示新段。
-5. 测试不使用真实账号：`npm run typecheck && npm test`。
+1. 确认原版 footer 恢复，本包无 `/statusline`，`/fast`、`/usage` 无重复命令。
+2. 足够宽时确认今日统计和其他功能状态可见；调窄终端确认不越界。
+3. 用离线夹具验证午夜/当前端点计入、昨日和未来记录排除、跨日重算和 stale-result 保护。
+4. `npm run typecheck && npm test`：含原生 footer 渲染及生产加载测试，不使用真实账号。
 
-卸载或回滚到未集成状态栏的旧版本时，恢复独立 pi-statusline 的扩展入口并 `/reload`。不要为清理缓存而删除源 `sessions/`。
+回滚到历史内置状态栏版本会重新接管 footer。要维持 Pi 原版 UI，勿重新启用任何独立 pi-statusline。不要为清理缓存删除源 `sessions/`、凭据或个人偏好。

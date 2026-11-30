@@ -12,7 +12,7 @@ function compactCount(value: number): string {
   return String(value);
 }
 
-/** Value only: the statusline owns the configurable single-icon prefix. */
+/** Value only: the native status adapter supplies the label and icon. */
 export function formatRollingUsage(report?: UsageReport, failed = false): string {
   if (failed) return "unavailable";
   if (!report) return "…";

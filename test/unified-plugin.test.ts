@@ -69,13 +69,13 @@ function fixture(t: TestContext) {
   return { ctx, commands, statuses, entries, emit, request, events, terminal, programReports, footers, advance: (ms: number) => { now += ms; } };
 }
 
-test("unified entry owns one compatible statusline without duplicating token commands", async t => {
+test("unified entry preserves the native footer without duplicating token commands", async t => {
   const h = fixture(t);
-  assert.ok(h.commands.has("statusline"));
+  assert.equal(h.commands.has("statusline"), false);
   assert.equal(h.commands.has("token"), false);
   assert.equal(h.commands.has("token-usage"), false);
   await h.emit("session_start");
-  assert.equal(h.footers.filter(value => typeof value === "function").length, 1);
+  assert.equal(h.footers.length, 0);
 });
 
 test("unified entry retains herdr background activity alongside existing feature lifecycles", async (t) => {

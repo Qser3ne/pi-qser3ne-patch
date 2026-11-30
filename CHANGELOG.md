@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Restore the native Pi footer: remove the integrated pi-statusline implementation, dependency, generator and /statusline command. Publish today token totals and CH through the standard today-token-usage status key instead; keep quotas, Fast, Daybreak, token timing and independent /token commands. Previous statusline integration/layout entries below describe superseded development history.
+
 - Recover running herdr subagents omitted by bounded status snapshots using current-session, size-limited lifecycle reads; keep the normal RPC-only path and event-driven refresh.
 - Preserve workflow/child deduplication, waiting-state priority and native completion status; bound file reads and ignore cancelled, timed-out or replaced-session results.
 

@@ -28,7 +28,7 @@ export function harness(selected = model, entries = []) {
     ui: {
       setStatus: (key, value) => value === undefined ? statuses.delete(key) : statuses.set(key, value),
       notify: (text, level) => notices.push({ text, level }),
-      setFooter: () => assert.fail("Daybreak must not replace pi-statusline"),
+      setFooter: () => assert.fail("Daybreak must not replace the native Pi footer"),
     },
   };
   install({

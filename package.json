@@ -5,7 +5,7 @@
     "type": "git",
     "url": "https://github.com/Qser3ne/pi-qser3ne-patch.git"
   },
-  "description": "Unified Pi extension for Codex accounts, Fast mode, Daybreak Blue, subscription quotas, token speed and today statusline usage.",
+  "description": "Unified Pi extension for Codex accounts, Fast mode, Daybreak Blue, subscription quotas, token speed and native-footer today usage.",
   "type": "module",
   "private": true,
   "keywords": [
@@ -31,7 +31,6 @@
     "test:integration": "node --experimental-strip-types --test tests/daybreak.integration.test.mjs",
     "typecheck": "tsc --noEmit",
     "vendor:pi-usage": "node scripts/vendor-pi-usage.mjs",
-    "vendor:pi-statusline": "node scripts/vendor-pi-statusline.mjs",
     "vendor:token-usage": "node scripts/vendor-token-usage.mjs"
   },
   "peerDependencies": {
@@ -43,7 +42,6 @@
     "@earendil-works/pi-ai": "1.5.0",
     "@earendil-works/pi-coding-agent": "1.5.0",
     "@earendil-works/pi-tui": "1.5.0",
-    "@narumitw/pi-statusline": "0.50.2",
     "@narumitw/pi-usage": "0.69.0",
     "@types/node": "^22.0.0",
     "typescript": "^5.9.0",

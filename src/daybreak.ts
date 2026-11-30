@@ -37,8 +37,7 @@ export default function daybreak(pi: ExtensionAPI) {
     requestModel = undefined;
   }
 
-  // Plain text lets pi-statusline select its own colors and leading emoji icon.
-  // Do not call setFooter(): pi-statusline retains ownership of the footer.
+  // Publish through the standard status API; Pi retains its native footer.
   function updateStatus(ctx: ExtensionContext, model = ctx.model) {
     ctx.ui.setStatus(
       STATUS_KEY,

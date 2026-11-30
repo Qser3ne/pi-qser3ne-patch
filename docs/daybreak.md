@@ -26,9 +26,9 @@ pi install git:github.com/Qser3ne/pi-qser3ne-patch@<完整提交哈希>
 
 命令、请求参数、会话持久化、适用端点与状态确认的唯一现状定义见 [daybreak-blue 档案](archive/daybreak-blue/archive.md)。本页保留安装、开发验证、历史验收和协议参考。
 
-## 可选状态栏配置
+## 原生状态显示
 
-可在 `pi-statusline.json` 的 `extensionStatusIcons` 中加入 `"daybreak": "🌅"` 覆盖图标。当前 pi-statusline 最多显示五个扩展状态；更多状态可能由它省略，不应仅凭图标缺失判断请求是否生效。
+Daybreak 使用标准 `setStatus()`，由 Pi 原版 footer 渲染，不接管布局。旧 pi-statusline 图标/颜色配置不再生效；窄屏可能截断状态，可通过 `/daybreak status` 查看完整状态。
 
 ## 验证
 
@@ -42,19 +42,18 @@ npm run typecheck
 ```
 
 - `npm run test:unit`：统一插件全部单元/组合测试，无需全局安装 Pi 或状态栏。仅运行 Daybreak 单元测试可执行 `node --experimental-strip-types --test tests/daybreak.test.mjs`，无需开发依赖。
-- `npm run test:integration`：使用锁文件中的本地 Pi、pi-statusline 和 WebSocket 开发依赖，验证图标/颜色/窄屏排版、Codex SSE/WebSocket 序列化和授权错误不降级。
+- `npm run test:integration`：使用锁文件中的本地 Pi 和 WebSocket 开发依赖，验证原版 footer 状态显示/窄屏截断、Codex SSE/WebSocket 序列化和授权错误不降级。
 - `npm test`：依次运行以上两组测试。
 - `npm run typecheck`：严格检查扩展 TypeScript 源码。
 
-测试使用虚构凭据和模拟传输，不调用真实账号。WebSocket 测试仅监听本机回环地址。默认不读取用户全局安装路径；可显式覆盖集成测试的 Pi 或状态栏包根目录，用于兼容性验证：
+测试使用虚构凭据和模拟传输，不调用真实账号。WebSocket 测试仅监听本机回环地址。默认不读取用户全局安装路径；可显式覆盖集成测试的 Pi 包根目录，用于兼容性验证：
 
 ```bash
 PI_PACKAGE_DIR=/path/to/pi-coding-agent \
-PI_STATUSLINE_DIR=/path/to/pi-statusline \
 npm run test:integration
 ```
 
-Pi 及状态栏仅为开发测试依赖；扩展运行时仍使用宿主提供的 Pi，不捆绑独立宿主运行时。
+Pi 仅为开发测试依赖；扩展运行时仍使用宿主提供的 Pi，不捆绑独立宿主运行时。
 
 ## 迁移前的历史真实验证
 

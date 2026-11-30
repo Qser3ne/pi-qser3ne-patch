@@ -2,7 +2,7 @@
  * pi-token-speed: 仅在 TUI 下显示当前 token 生成速度。
  *
  * - 通过 ctx.ui.setStatus("token-speed", ...) 写入 footer 扩展状态区
- *   (与 pi-statusline 兼容,会被它收集并显示)。
+ *   (由 Pi 原版 footer 渲染,不接管布局)。
  * - 流式阶段:根据 text / thinking / toolcall 的 delta 估算 token,
  *   用最近 WINDOW_MS 的滑动窗口计算瞬时速度(从首个 token 起算,不含首包延迟)。
  *   由定时器按固定频率渲染,所以流停顿时数值会自然衰减,而不是冻结在旧值上。

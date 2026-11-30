@@ -6,12 +6,11 @@ import { once } from "node:events";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
 import * as zlib from "node:zlib";
-import { createJiti } from "jiti";
 import { WebSocketServer } from "ws";
 import { harness, model } from "./helpers/daybreak.mjs";
 
 // Default to the locked local devDependencies, never a user-specific global install.
-// Optional overrides allow checking a different installed host/statusline explicitly.
+// Optional override allows checking a different installed host explicitly.
 const packageRoot = (name, from = import.meta.url) => dirname(findPackageJSON(name, from));
 const runtimeRoot = process.env.PI_PACKAGE_DIR
   ? resolve(process.env.PI_PACKAGE_DIR)
@@ -22,32 +21,35 @@ const runtimeRoots = Object.fromEntries(["pi-coding-agent", "pi-ai", "pi-tui"].m
   name === "pi-coding-agent" ? runtimeRoot : packageRoot(`@earendil-works/${name}`, runtimeBase),
 ]));
 const runtimeModules = Object.fromEntries(Object.entries(runtimeRoots).map(([name, root]) => [name, join(root, "dist/index.js")]));
-const jiti = createJiti(import.meta.url, { alias: runtimeModules });
 const codex = await import(pathToFileURL(join(runtimeRoots["@earendil-works/pi-ai"], "dist/api/openai-codex-responses.js")).href);
 const { visibleWidth } = await import(pathToFileURL(runtimeModules["@earendil-works/pi-tui"]).href);
-const statuslineRoot = process.env.PI_STATUSLINE_DIR
-  ? resolve(process.env.PI_STATUSLINE_DIR)
-  : packageRoot("@narumitw/pi-statusline");
-
-test("current pi-statusline renders the status/icon/colors and wraps narrow terminals", async () => {
-  const { formatExtensionStatus, wrapExtensionStatusline } = await jiti.import(join(statuslineRoot, "src/extension-status.ts"));
+test("native Pi footer displays extension statuses and truncates narrow terminals", async () => {
+  const { FooterComponent } = await import(pathToFileURL(join(runtimeRoot, "dist/modes/interactive/components/footer.js")).href);
+  const { initTheme } = await import(pathToFileURL(join(runtimeRoot, "dist/modes/interactive/theme/theme.js")).href);
+  initTheme("dark", false);
   const h = harness();
   await h.command("on");
-  const colors = [];
-  const theme = { fg: (color, text) => { colors.push(color); return text; } };
-  const text = formatExtensionStatus("daybreak", h.statuses.get("daybreak"), theme, { extensionStatusIcons: {} });
-  assert.equal(text, "🛡️ Daybreak Blue requested");
-  assert.ok(!colors.includes("success"));
-  colors.length = 0;
-  formatExtensionStatus("daybreak", "🛡️ Daybreak Blue active", theme, { extensionStatusIcons: {} });
-  assert.ok(colors.includes("success"));
+  h.statuses.set("today-token-usage", "📊 today 12.3M CH 85.2%");
+  const session = {
+    state: {},
+    sessionManager: {
+      getEntries: () => [], getEntryCount: () => 0, getSessionId: () => "test",
+      getLeafId: () => null, getCwd: () => "/test", getSessionName: () => undefined,
+    },
+    getContextUsage: () => undefined,
+  };
+  const footer = new FooterComponent(session, {
+    getGitBranch: () => undefined, getAvailableProviderCount: () => 0,
+    getExtensionStatuses: () => h.statuses,
+  });
+  const rendered = footer.render(100).join("\n");
+  assert.ok(rendered.includes("🛡️ Daybreak Blue requested"));
+  assert.ok(rendered.includes("📊 today 12.3M CH 85.2%"));
   for (const width of [8, 16, 40, 100]) {
-    for (const line of wrapExtensionStatusline(text, width)) assert.ok(visibleWidth(line) <= width);
+    for (const line of footer.render(width)) assert.ok(visibleWidth(line) <= width);
   }
-  colors.length = 0;
-  formatExtensionStatus("daybreak", "🛡️ Daybreak Blue unavailable", theme, { extensionStatusIcons: {} });
-  assert.ok(colors.includes("warning"));
-  assert.match(formatExtensionStatus("daybreak", text, theme, { extensionStatusIcons: { daybreak: "🌅" } }), /^🌅 /);
+  await h.command("off");
+  assert.ok(!footer.render(100).join("\n").includes("Daybreak"));
 });
 
 const completed = {

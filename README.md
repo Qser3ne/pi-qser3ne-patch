@@ -4,7 +4,7 @@
 
 ## 能力与行为档案
 
-`docs/archive/` 是当前行为的唯一档案位置；本 README 提供导航、安装与配置示例。
+`docs/archive/` 保存能力档案；其中旧状态栏布局约定已由 [原版 footer 设计](docs/superpowers/specs/2026-11-30-native-footer-design.md) 取代。本 README 提供导航、安装与配置示例。
 
 | capability | 说明 |
 | --- | --- |
@@ -17,7 +17,7 @@
 | [daybreak-blue](docs/archive/daybreak-blue/archive.md) | Daybreak 命令、参数与确认状态 |
 | [token-speed](docs/archive/token-speed/archive.md) | tok/s、TTFT 与统计口径 |
 | [herdr-subagents](docs/archive/herdr-subagents/archive.md) | herdr 工作状态与运行中的子代理数 |
-| [rolling-token-status](docs/archive/rolling-token-status/archive.md) | 主状态栏今日 token 总量与缓存率 |
+| [rolling-token-status](docs/archive/rolling-token-status/archive.md) | 原生 footer 状态项：今日 token 总量与缓存率 |
 
 安装/验收操作页：[Daybreak](docs/daybreak.md)、[速度](docs/token-speed.md)、[herdr](docs/herdr-subagents.md)、[今日状态栏](docs/rolling-token-status.md)。
 
@@ -43,18 +43,11 @@ pi install git:github.com/Qser3ne/pi-qser3ne-patch
 }
 ```
 
-本包同时集成兼容版 pi-statusline，继续读取原 `pi-statusline.json`。已安装独立状态栏时，保留实际版本并禁用其扩展入口：
+本包不再集成 pi-statusline，也不提供 `/statusline`，直接使用 Pi 原版 footer。已安装独立 pi-statusline 时，保持其扩展入口禁用（`extensions: []`）或移除该包，否则仍会被它接管 UI。旧 `pi-statusline.json` 不再读取，无需删除。
 
-```json
-{
-  "source": "npm:@narumitw/pi-statusline@0.50.2",
-  "extensions": []
-}
-```
+今日统计通过标准 `setStatus()` 显示，例如 `📊 today 12.3M CH 85.2%`。额度、Fast、Daybreak、速度仍作为扩展状态显示；位置、排序、颜色和窄屏截断由 Pi 决定，不保证窄屏时全部可见。独立 `pi-token-usage` 保持启用，不会重复注册 `/token`。
 
-主栏示例：`🪟 ctx 42.0%/272k  📊 12.3M CH 85.2%  🕒 16:42`。独立 `pi-token-usage` 保持启用，不会重复注册 `/token`。
-
-加载后检查 `/fast`、`/usage`、`/statusline` 没有重复数字后缀。来源、许可证和再生操作见 [pi-usage](vendor/pi-usage/README.md)、[pi-statusline](vendor/pi-statusline/README.md) 和 [纯 token 统计模块](vendor/pi-token-usage/README.md)。启用本地开发副本与固定 Git 版本的区别见 [状态栏操作页](docs/rolling-token-status.md)。
+加载后检查 `/fast`、`/usage` 没有重复数字后缀，且不再出现本包的 `/statusline`。来源、许可证和再生操作见 [pi-usage](vendor/pi-usage/README.md) 和 [纯 token 统计模块](vendor/pi-token-usage/README.md)。本地开发版与固定 Git 版本的区别见 [状态项操作页](docs/rolling-token-status.md)。
 
 ## Codex 账号操作
 
@@ -110,4 +103,4 @@ npm test
 
 测试包括单元、统一入口/生产加载与模拟 SSE/WebSocket 集成验证，不调用真实账号。herdr 的真实终端离线验收步骤见 [验收页](docs/herdr-subagents.md)。修改开发目录不会自动更新 Pi 管理的 Git 安装副本；需更新对应安装来源后再重载。
 
-版本历史见 [CHANGELOG.md](CHANGELOG.md)。卸载时使用 `pi remove <pi list 中的完整来源>`；随后可恢复独立 pi-usage、pi-statusline 入口并 `/reload`。不要为卸载本包而删除个人凭据与偏好文件。
+版本历史见 [CHANGELOG.md](CHANGELOG.md)。卸载时使用 `pi remove <pi list 中的完整来源>`；随后可按需恢复独立 pi-usage 入口并 `/reload`；若要维持原版 footer，不要重新启用 pi-statusline。不要为卸载本包而删除个人凭据与偏好文件。
