@@ -1,10 +1,10 @@
 # 今日 token 原生状态项：启用与验收
 
-本页及 [原版 footer 设计](superpowers/specs/2026-11-30-native-footer-design.md) 取代历史 [rolling-token-status 档案](archive/rolling-token-status/archive.md) 中的第三方布局、菜单和配置约定。
+本页及 [第二行薄包装设计](superpowers/specs/2026-11-30-footer-second-row-design.md) 取代上一版纯 setStatus 位置约定，以及历史 [rolling-token-status 档案](archive/rolling-token-status/archive.md) 中的第三方布局、菜单和配置约定。
 
 ## 启用前
 
-本包不再接管 footer，也不再注册 `/statusline`；今日统计通过 `ctx.ui.setStatus("today-token-usage", ...)` 发布。额度、Fast、Daybreak、token 速度仍保留。
+本包不再引入 pi-statusline 或注册 `/statusline`。通过临时空 widget 获取公开 TUI 组件树，捕获宿主现有原版 FooterComponent，再使用 `setFooter()` 薄包装；只在第二行原有对齐空白中加入今日统计，不重建会话、不复制原版渲染器。额度、Fast、Daybreak、token 速度仍保留。
 
 独立 pi-statusline 必须保持禁用或移除，否则它仍会覆盖原版 footer。可保留原 packages 项及实际版本：
 
@@ -43,12 +43,14 @@ pi install /home/qser3ne-cr/application/pi-extensions/pi-qser3ne-patch
 - 复用内存和 `pi-token-usage/cache-v1` 磁盘快照；轮次/agent 结束及模型变化后合并刷新（250ms），每 60 秒刷新。
 - 会话开始、切换、树导航时重建状态；关闭时清理定时器与状态，旧查询不会发布到新会话。非 TUI 不扫描或显示。
 - 独立 `/token 24h`、`/token-usage` 仍为滚动近 24 小时，不能与今日统计直接对照。
-- 原版 footer 决定位置、排序、颜色、截断；不再提供第三方自定义布局、图标或隐藏菜单，窄屏可能看不到全部状态。
+- 今日统计位于原版 token / 上下文第二行，模型信息旁的现有空白中；空白不足时隐藏，原版 token、上下文和模型信息逐字不变。其余行仍由原版组件决定排序和截断；不提供第三方布局菜单。
+- 成功包装时今日统计不再发布到第三行；更新只请求重绘。关闭/重载恢复原版实例，不销毁宿主组件；若被其他 footer 替换则不抢占恢复。
+- 找不到原版实例或宿主接口不兼容时，不安装包装，回退 `today-token-usage` 标准状态项并发出提示；此时仍位于扩展状态行。
 
 ## 离线验收
 
-1. 确认原版 footer 恢复，本包无 `/statusline`，`/fast`、`/usage` 无重复命令。
-2. 足够宽时确认今日统计和其他功能状态可见；调窄终端确认不越界。
+1. 确认保留原版 footer 布局，本包无 `/statusline`，`/fast`、`/usage` 无重复命令。
+2. 足够宽时确认今日统计只在第二行出现，其他状态行不变；调窄终端确认今日项隐藏、原版信息不丢失且不越界。
 3. 用离线夹具验证午夜/当前端点计入、昨日和未来记录排除、跨日重算和 stale-result 保护。
 4. `npm run typecheck && npm test`：含原生 footer 渲染及生产加载测试，不使用真实账号。
 

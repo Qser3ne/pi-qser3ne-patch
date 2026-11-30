@@ -1,28 +1,27 @@
 import { getAgentDir, type ExtensionAPI, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { createRollingUsageController } from "./rolling-token-usage.ts";
+import { attachNativeFooterToday } from "./native-footer-today.ts";
 
-const STATUS_KEY = "today-token-usage";
-
-/** Publish statistics without replacing any part of Pi's native UI. */
+/** Update only today's annotation; the host's native component still renders the footer. */
 export function registerTodayTokenStatus(
   pi: ExtensionAPI,
   controller = createRollingUsageController({ agentDir: getAgentDir() }),
 ): void {
-  let owner: { ctx: ExtensionContext } | undefined;
+  let owner: { ctx: ExtensionContext; display: ReturnType<typeof attachNativeFooterToday> } | undefined;
   const isTui = (ctx: ExtensionContext) => ctx.mode === "tui" && ctx.hasUI;
   const clear = () => {
     const previous = owner;
     owner = undefined; // Invalidate callbacks before disposing a scan.
     controller.dispose();
-    if (previous) previous.ctx.ui.setStatus(STATUS_KEY, undefined);
+    previous?.display.dispose();
   };
   const start = (ctx: ExtensionContext) => {
     clear();
     if (!isTui(ctx)) return;
-    const current = { ctx };
+    const current = { ctx, display: attachNativeFooterToday(ctx) };
     owner = current;
     const publish = () => {
-      if (owner === current) current.ctx.ui.setStatus(STATUS_KEY, `📊 today ${controller.getText()}`);
+      if (owner === current) current.display.setText(`📊 today ${controller.getText()}`);
     };
     controller.start(ctx, publish);
     publish();

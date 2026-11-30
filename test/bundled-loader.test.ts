@@ -76,7 +76,18 @@ test("production-only package loads through Pi's bundled loader and is selectabl
     // Exercise the actual UI's option enumeration and exact-ID matching, not a
     // reimplementation of the provider list used by earlier mock-only tests.
     const options = host.InteractiveMode.prototype.getLoginProviderOptions.call({ session: { modelRuntime: runtime } });
-    const matches = host.InteractiveMode.prototype.findLoginProviderOptions.call({ getLoginProviderOptions: () => options }, "openai-codex-1");
+    const matches: any[] = [];
+    if (host.InteractiveMode.prototype.findLoginProviderOptions) {
+      matches.push(...host.InteractiveMode.prototype.findLoginProviderOptions.call({ getLoginProviderOptions: () => options }, "openai-codex-1"));
+    } else {
+      // Pi 1.7 moved exact-ID matching into the real command handler.
+      await host.InteractiveMode.prototype.handleLoginCommand.call({
+        getLoginProviderOptions: () => options,
+        startProviderLogin: async (option: unknown) => { matches.push(option); },
+        showLoginAuthTypeSelector: () => assert.fail("exact OAuth ID must not be ambiguous"),
+        showLoginProviderSelector: () => assert.fail("exact OAuth ID must match"),
+      }, "openai-codex-1");
+    }
     assert.equal(matches.length, 1);
     assert.equal(matches[0].authType, "oauth");
     assert.ok(matches[0].method.login);
@@ -94,40 +105,52 @@ test("production-only package loads through Pi's bundled loader and is selectabl
     // No model is selected so quota modules cannot make account/network requests.
     loaded.runtime.getThinkingLevel = () => "high";
     const statuses = new Map<string, string>();
-    const pending: string[] = [];
+    const footerContainer = { children: [] as any[], clear() { this.children = []; }, addChild(child: any) { this.children.push(child); } };
+    const ui = { children: [footerContainer], requestRender() {} };
+    const footerOwner: any = { ui, footerContainer, customFooter: undefined,
+      extensionWidgetsAbove: new Map(), extensionWidgetsBelow: new Map(), renderWidgets() {} };
     const ctx = {
       mode: "tui", hasUI: true, cwd: temp, model: undefined, scopedModels: [], isIdle: () => true,
       modelRegistry: { getAvailable: () => [{ provider: "fixture", id: "m" }], getAll: () => [] },
       sessionManager: {
         getBranch: () => [], getEntries: () => [], getSessionId: () => "today",
         getSessionDir: () => sessions, getSessionName: () => undefined,
+        getCwd: () => temp, getEntryCount: () => 0, getLeafId: () => null,
       },
       ui: {
-        theme: { fg: (_color: string, text: string) => text }, notify() {}, setWidget() {},
-        setFooter: () => assert.fail("bundled entry must not replace the native footer"),
+        theme: { fg: (_color: string, text: string) => text }, notify() {},
+        setWidget: (...args: any[]) => host.InteractiveMode.prototype.setExtensionWidget.apply(footerOwner, args),
+        setFooter: (factory: any) => host.InteractiveMode.prototype.setExtensionFooter.call(footerOwner, factory),
         setStatus(key: string, value?: string) {
           if (value === undefined) statuses.delete(key); else statuses.set(key, value);
-          if (key === "today-token-usage" && value !== undefined) pending.push(value);
         },
       },
     };
+    footerOwner.footer = new host.FooterComponent({
+      state: {}, sessionManager: ctx.sessionManager, getContextUsage: () => undefined,
+    }, { getGitBranch: () => undefined, getAvailableProviderCount: () => 0, getExtensionStatuses: () => statuses });
+    footerOwner.footer.dispose = () => assert.fail("wrapper must not dispose host-owned footer");
+    footerContainer.addChild(footerOwner.footer);
+    const render = () => footerContainer.children[0].render(160) as string[];
     const emit = async (name: string, event: object) => {
       for (const handler of loaded.extensions[0].handlers.get(name) ?? []) await handler(event, ctx);
     };
     try {
       await emit("session_start", { type: "session_start", reason: "startup" });
-      assert.ok(pending.includes("📊 today …"), "unified entry must start the today controller");
+      assert.ok(render()[1].includes("📊 today …"), "unified entry must annotate the native second row");
       // Wait for disk I/O to complete, with a bounded failure rather than a fixed sleep.
       const deadline = Date.now() + 3000;
-      while (statuses.get("today-token-usage") !== "📊 today 200 CH 80.0%" && Date.now() < deadline) {
+      while (!render()[1].includes("📊 today 200 CH 80.0%") && Date.now() < deadline) {
         await new Promise(resolve => setTimeout(resolve, 10));
       }
-      assert.equal(statuses.get("today-token-usage"), "📊 today 200 CH 80.0%");
+      assert.ok(render()[1].includes("📊 today 200 CH 80.0%"));
+      assert.equal(statuses.has("today-token-usage"), false, "no duplicate on extension status row");
     } finally {
       await emit("session_shutdown", { type: "session_shutdown", reason: "quit" });
       loaded.runtime.invalidate();
     }
-    assert.equal(statuses.has("today-token-usage"), false, "shutdown must clear the native status");
+    assert.equal(footerContainer.children[0], footerOwner.footer, "shutdown restores the identical native component");
+    assert.equal(statuses.has("today-token-usage"), false);
   } finally {
     if (previousAgentDir === undefined) delete process.env.PI_CODING_AGENT_DIR;
     else process.env.PI_CODING_AGENT_DIR = previousAgentDir;

@@ -3,7 +3,8 @@ import { createServer } from "node:http";
 import { findPackageJSON } from "node:module";
 import { dirname, join, resolve } from "node:path";
 import { once } from "node:events";
-import { pathToFileURL } from "node:url";
+import { pathToFileURL, fileURLToPath } from "node:url";
+import { createJiti } from "jiti";
 import test from "node:test";
 import * as zlib from "node:zlib";
 import { WebSocketServer } from "ws";
@@ -23,33 +24,52 @@ const runtimeRoots = Object.fromEntries(["pi-coding-agent", "pi-ai", "pi-tui"].m
 const runtimeModules = Object.fromEntries(Object.entries(runtimeRoots).map(([name, root]) => [name, join(root, "dist/index.js")]));
 const codex = await import(pathToFileURL(join(runtimeRoots["@earendil-works/pi-ai"], "dist/api/openai-codex-responses.js")).href);
 const { visibleWidth } = await import(pathToFileURL(runtimeModules["@earendil-works/pi-tui"]).href);
-test("native Pi footer displays extension statuses and truncates narrow terminals", async () => {
+test("native footer wrapper preserves host rows and places today in row two", async () => {
   const { FooterComponent } = await import(pathToFileURL(join(runtimeRoot, "dist/modes/interactive/components/footer.js")).href);
   const { initTheme } = await import(pathToFileURL(join(runtimeRoot, "dist/modes/interactive/theme/theme.js")).href);
+  const { InteractiveMode } = await import(pathToFileURL(join(runtimeRoot, "dist/modes/interactive/interactive-mode.js")).href);
+  const { attachNativeFooterToday } = await createJiti(import.meta.url, { alias: runtimeModules })
+    .import(fileURLToPath(new URL("../src/native-footer-today.ts", import.meta.url)));
   initTheme("dark", false);
   const h = harness();
   await h.command("on");
-  h.statuses.set("today-token-usage", "📊 today 12.3M CH 85.2%");
+  const selected = { id: "gpt-test", provider: "openai-codex", contextWindow: 100000 };
   const session = {
-    state: {},
+    state: { model: selected }, model: selected, modelRuntime: { isUsingSubscription: () => true },
     sessionManager: {
       getEntries: () => [], getEntryCount: () => 0, getSessionId: () => "test",
       getLeafId: () => null, getCwd: () => "/test", getSessionName: () => undefined,
     },
-    getContextUsage: () => undefined,
+    getContextUsage: () => ({ percent: 10, contextWindow: 100000 }),
   };
-  const footer = new FooterComponent(session, {
-    getGitBranch: () => undefined, getAvailableProviderCount: () => 0,
+  const native = new FooterComponent(session, {
+    getGitBranch: () => undefined, getAvailableProviderCount: () => 1,
     getExtensionStatuses: () => h.statuses,
   });
-  const rendered = footer.render(100).join("\n");
-  assert.ok(rendered.includes("🛡️ Daybreak Blue requested"));
-  assert.ok(rendered.includes("📊 today 12.3M CH 85.2%"));
-  for (const width of [8, 16, 40, 100]) {
-    for (const line of footer.render(width)) assert.ok(visibleWidth(line) <= width);
-  }
-  await h.command("off");
-  assert.ok(!footer.render(100).join("\n").includes("Daybreak"));
+  const container = { children: [native], clear() { this.children = []; }, addChild(child) { this.children.push(child); } };
+  const ui = { children: [container], requestRender() {} };
+  const owner = { ui, footer: native, footerContainer: container, customFooter: undefined,
+    extensionWidgetsAbove: new Map(), extensionWidgetsBelow: new Map(), renderWidgets() {} };
+  const display = attachNativeFooterToday({ ui: {
+    setWidget: (...args) => InteractiveMode.prototype.setExtensionWidget.apply(owner, args),
+    setFooter: (factory) => InteractiveMode.prototype.setExtensionFooter.call(owner, factory),
+    setStatus: () => assert.fail("successful wrapping must not duplicate today in extension statuses"),
+    notify: (message) => assert.fail(message),
+  } });
+  try {
+    display.setText("📊 today 16.5M CH 97.2%");
+    const lines = container.children[0].render(160), original = native.render(160);
+    assert.equal(lines[0], original[0]); assert.equal(lines[2], original[2]);
+    assert.ok(lines[1].includes("📊 today 16.5M CH 97.2%"));
+    assert.ok(lines[1].includes("10.0%/100k")); assert.ok(lines[1].includes("gpt-test"));
+    for (const width of [8, 16, 40, 100, 160]) {
+      for (const line of container.children[0].render(width)) assert.ok(visibleWidth(line) <= width);
+    }
+    for (const width of [8, 16, 40]) assert.deepEqual(container.children[0].render(width), native.render(width));
+    await h.command("off");
+    assert.equal(container.children[0].render(160).length, 2);
+  } finally { display.dispose(); }
+  assert.equal(container.children[0], native);
 });
 
 const completed = {
