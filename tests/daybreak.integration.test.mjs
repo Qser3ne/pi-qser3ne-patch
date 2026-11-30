@@ -61,11 +61,18 @@ test("native footer wrapper preserves host rows and places today in row two", as
     const lines = container.children[0].render(160), original = native.render(160);
     assert.equal(lines[0], original[0]); assert.equal(lines[2], original[2]);
     assert.ok(lines[1].includes("📊 today 16.5M CH 97.2%"));
+    assert.ok(original[1].includes("$0.000 (sub)"));
+    assert.ok(!lines[1].includes("$")); assert.ok(!lines[1].includes("(sub)"));
     assert.ok(lines[1].includes("10.0%/100k")); assert.ok(lines[1].includes("gpt-test"));
     for (const width of [8, 16, 40, 100, 160]) {
       for (const line of container.children[0].render(width)) assert.ok(visibleWidth(line) <= width);
     }
-    for (const width of [8, 16, 40]) assert.deepEqual(container.children[0].render(width), native.render(width));
+    for (const width of [8, 16, 40]) {
+      const narrow = container.children[0].render(width), source = native.render(width);
+      assert.equal(narrow[0], source[0]); assert.equal(narrow[2], source[2]);
+      assert.ok(!narrow[1].includes("$")); assert.ok(!narrow[1].includes("(sub)"));
+      assert.ok(!narrow[1].includes("📊 today"));
+    }
     await h.command("off");
     assert.equal(container.children[0].render(160).length, 2);
   } finally { display.dispose(); }

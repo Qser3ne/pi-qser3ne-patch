@@ -11,7 +11,7 @@ function fixture(found = true) {
   const statuses = new Map<string, string>([["speed", "⚡ 42 tok/s"]]);
   const session = { state: { model: { id: "model", provider: "test", contextWindow: 100000 } },
     modelRuntime: { isUsingSubscription: () => false },
-    sessionManager: { getEntries: () => [], getEntryCount: () => 0, getSessionId: () => "test", getLeafId: () => null,
+    sessionManager: { getEntries: () => [] as any[], getEntryCount: () => 0, getSessionId: () => "test", getLeafId: () => null,
       getCwd: () => "/测试", getSessionName: () => undefined }, getContextUsage: () => ({ contextWindow: 100000, percent: 10 }) };
   const native = new FooterComponent(session as any, { getGitBranch: () => "main", getAvailableProviderCount: () => 1,
     getExtensionStatuses: () => statuses } as any);
@@ -165,4 +165,43 @@ for (const method of ["setWidget", "setFooter"] as const) test(`rejected ${metho
   assert.deepEqual(h.render(160).slice(0, 2), original.slice(0, 2));
   display.dispose();
   assert.equal(h.counts().resets, 0);
+});
+
+
+test("hides native fee and subscription label without changing context, model or other rows", () => {
+  const h = fixture();
+  h.session.modelRuntime.isUsingSubscription = () => true;
+  h.session.state.model.id = "model-$9.999 (sub)";
+  const original = h.native.render(160);
+  assert.ok(original[1].includes("$0.000 (sub)"));
+  const display = attachNativeFooterToday(h.ctx);
+  display.setText("📊 today 16.5M CH 97.2%");
+  const lines = h.render(160);
+  assert.ok(!lines[1].includes("$0.000"));
+  assert.ok(lines[1].includes("model-$9.999 (sub)"), "model ID is not a fee field");
+  assert.ok(lines[1].includes("10.0%/100k (auto)"));
+  assert.ok(lines[1].includes("📊 today 16.5M CH 97.2%"));
+  assert.equal(lines[0], original[0]); assert.equal(lines[2], original[2]);
+  assert.equal(visibleWidth(lines[1]), visibleWidth(original[1]));
+  display.dispose();
+  assert.deepEqual(h.render(160), original, "restoring native footer does not change its underlying accounting");
+});
+
+test("hides nonzero native fee and truncated fee fragments on narrow terminals", () => {
+  const h = fixture();
+  h.session.modelRuntime.isUsingSubscription = () => true;
+  h.session.sessionManager.getEntries = () => [{ type: "usage", usage: {
+    input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 0,
+    cost: { input: 1.234, output: 0, cacheRead: 0, cacheWrite: 0, total: 1.234 },
+  } }];
+  assert.ok(h.native.render(160)[1].includes("$1.234 (sub)"));
+  const display = attachNativeFooterToday(h.ctx);
+  display.setText("📊 today 16.5M CH 97.2%");
+  for (const width of [1, 4, 8, 12, 16, 40, 100, 160]) {
+    const lines = h.render(width);
+    assert.ok(!lines[1].includes("$"), `fee hidden at ${width} columns`);
+    assert.ok(!lines[1].includes("(sub)"));
+    for (const line of lines) assert.ok(visibleWidth(line) <= width);
+  }
+  display.dispose();
 });

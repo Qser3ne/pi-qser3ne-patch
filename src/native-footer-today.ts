@@ -27,6 +27,20 @@ function insertToday(line: string, text: string): string {
     + line.slice(gap.index + gap[0].length);
 }
 
+/** Remove only the native stats fee, never currency text inside model IDs/statuses. */
+function hideFee(line: string): string {
+  const gap = / {2,}/.exec(line);
+  const prefix = gap ? line.slice(0, gap.index) : line;
+  // Accept incomplete numeric/subscription fragments too: native truncation may
+  // already have shortened the fee on a narrow terminal before we see the row.
+  const cleaned = prefix.replace(/\$(?:\d+(?:\.\d*)?)?(?: \((?:sub\)?|su|s)?)? ?/, "");
+  if (cleaned === prefix) return line;
+  if (!gap) return cleaned;
+  // Return the removed columns to alignment padding, preserving model position.
+  return cleaned + " ".repeat(gap[0].length + visibleWidth(prefix) - visibleWidth(cleaned))
+    + line.slice(gap.index + gap[0].length);
+}
+
 /** Reuse the host-owned instance, including its live session and settings. */
 export function attachNativeFooterToday(ctx: ExtensionContext): { setText(text: string): void; dispose(): void } {
   let native: FooterComponent | undefined;
@@ -58,7 +72,10 @@ export function attachNativeFooterToday(ctx: ExtensionContext): { setText(text: 
             const lines = original.render(width);
             // Leading/trailing model whitespace makes the real padding boundary ambiguous.
             const ambiguous = /^\s|\s$/.test(ctx.model?.id ?? "");
-            if (active && !ambiguous && lines[1] !== undefined) lines[1] = insertToday(lines[1], text);
+            if (active && lines[1] !== undefined) {
+              lines[1] = hideFee(lines[1]);
+              if (!ambiguous) lines[1] = insertToday(lines[1], text);
+            }
             return lines;
           },
           invalidate: () => original.invalidate(),

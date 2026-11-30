@@ -43,7 +43,7 @@ pi install git:github.com/Qser3ne/pi-qser3ne-patch
 }
 ```
 
-本包不再集成 pi-statusline，也不提供 `/statusline`。通过薄包装复用当前 Pi 原版 footer 实例，仅在第二行现有对齐空白中加入今日统计；不复制原版渲染逻辑。已安装独立 pi-statusline 时，保持其扩展入口禁用（`extensions: []`）或移除该包，否则仍会被它接管 UI。旧 `pi-statusline.json` 不再读取，无需删除。
+本包不再集成 pi-statusline，也不提供 `/statusline`。通过薄包装复用当前 Pi 原版 footer 实例，在第二行隐藏原版费用金额及 `(sub)`，并在现有对齐空白中加入今日统计；不复制原版渲染逻辑，也不改动真实用量与费用记录。已安装独立 pi-statusline 时，保持其扩展入口禁用（`extensions: []`）或移除该包，否则仍会被它接管 UI。旧 `pi-statusline.json` 不再读取，无需删除。
 
 今日统计在原版 token / 上下文一行显示，例如 `📊 today 12.3M CH 85.2%`，不在扩展状态行重复。仅填入原有空白，空间不足时隐藏，不挤掉原版信息。额度、Fast、Daybreak、速度仍作为扩展状态显示。宿主不兼容或已有其他 footer 接管时，不抢占 UI，回退标准 `setStatus()` 并提示位置未应用。独立 `pi-token-usage` 保持启用，不会重复注册 `/token`。
 

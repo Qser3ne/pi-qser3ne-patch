@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Hide the native footer cost amount and subscription `(sub)` label in the thin wrapper, including truncated fee fragments on narrow terminals. Keep token/context/auto-compaction/model information, today statistics and underlying accounting unchanged.
+
 - Place today token/CH statistics in the native footer\'s second-row alignment gap using a thin wrapper around the existing host-owned FooterComponent. Keep other rows and native information unchanged; hide today when space is insufficient, restore on disposal, and fall back to a standard status with a warning if the native component cannot be located. No pi-statusline dependency or renderer copy.
 
 - Restore the native Pi footer: remove the integrated pi-statusline implementation, dependency, generator and /statusline command. Publish today token totals and CH through the standard today-token-usage status key instead; keep quotas, Fast, Daybreak, token timing and independent /token commands. Previous statusline integration/layout entries below describe superseded development history.
