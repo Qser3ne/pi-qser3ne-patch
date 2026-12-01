@@ -65,12 +65,12 @@ for (const type of ["text_delta", "thinking_delta", "toolcall_delta"] as const) 
   test(`TTFT is visible on the first ${type}, before speed is available`, async (t) => {
     const h = setup(t);
     await h.start();
-    assert.equal(h.status(), "⚡ --");
+    assert.equal(h.status(), "🚀 --");
     h.advance(800);
     await h.delta(type);
-    assert.equal(h.status(), "⚡ -- · TTFT 800ms");
+    assert.equal(h.status(), "🚀 -- · TTFT 800ms");
     await h.end();
-    assert.equal(h.status(), "⚡ -- · TTFT 800ms");
+    assert.equal(h.status(), "🚀 -- · TTFT 800ms");
   });
 }
 
@@ -82,15 +82,14 @@ test("TTFT remains visible while waiting for the next message, even if it has no
   h.advance(500);
   await h.delta();
   await h.end();
-  assert.match(h.status()!, /TTFT 800ms/);
-  assert.match(h.status()!, /40\.0 tok\/s/);
+  assert.equal(h.status(), "🚀 40.0 tok/s · TTFT 800ms · 40.0 tok/s");
 
   h.advance(10000);
   await h.start();
-  assert.equal(h.status(), "⚡ -- · TTFT 800ms · 40.0 tok/s");
+  assert.equal(h.status(), "🚀 -- · TTFT 800ms · 40.0 tok/s");
   h.advance(1000);
   await h.end();
-  assert.equal(h.status(), "⚡ -- · TTFT 800ms · 40.0 tok/s");
+  assert.equal(h.status(), "🚀 -- · TTFT 800ms · 40.0 tok/s");
 });
 
 test("the first delta updates the retained TTFT average without waiting for speed", async (t) => {
@@ -102,7 +101,7 @@ test("the first delta updates the retained TTFT average without waiting for spee
   await h.start();
   h.advance(1200);
   await h.delta();
-  assert.equal(h.status(), "⚡ -- · TTFT 1.0s");
+  assert.equal(h.status(), "🚀 -- · TTFT 1.0s");
 });
 
 test("a zero-millisecond TTFT is still a valid visible sample", async (t) => {
@@ -110,7 +109,7 @@ test("a zero-millisecond TTFT is still a valid visible sample", async (t) => {
   await h.start();
   await h.delta();
   await h.end();
-  assert.equal(h.status(), "⚡ -- · TTFT 0ms");
+  assert.equal(h.status(), "🚀 -- · TTFT 0ms");
 });
 
 test("starting a new session clears previous TTFT samples", async (t) => {
@@ -121,7 +120,7 @@ test("starting a new session clears previous TTFT samples", async (t) => {
   await h.end();
   await h.emit({ type: "session_start", reason: "new" });
   await h.start();
-  assert.equal(h.status(), "⚡ --");
+  assert.equal(h.status(), "🚀 --");
 });
 
 for (const event of [

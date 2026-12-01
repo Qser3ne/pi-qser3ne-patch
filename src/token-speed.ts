@@ -132,7 +132,7 @@ export default function tokenSpeedExtension(pi: ExtensionAPI): void {
     const speed = currentSpeed(now);
     if (speed === undefined) return;
     const theme = ctx.ui.theme;
-    show(ctx, `⚡ ${theme.fg("accent", `~${fmt(speed)}`)} tok/s${ttftSuffix(ctx)}${longSuffix(ctx, now)}`);
+    show(ctx, `🚀 ${theme.fg("accent", `~${fmt(speed)}`)} tok/s${ttftSuffix(ctx)}${longSuffix(ctx, now)}`);
   };
 
   pi.on("session_start", async (_event, ctx) => {
@@ -150,7 +150,7 @@ export default function tokenSpeedExtension(pi: ExtensionAPI): void {
     active = true;
     ttftBase = pendingRequestAt || Date.now();
     pendingRequestAt = 0;
-    show(ctx, `⚡ --${ttftSuffix(ctx)}${longSuffix(ctx, Date.now())}`); // 仅重置速度,保留已有 TTFT
+    show(ctx, `🚀 --${ttftSuffix(ctx)}${longSuffix(ctx, Date.now())}`); // 仅重置速度,保留已有 TTFT
     timer = setInterval(() => render(ctx), RENDER_INTERVAL_MS);
     timer.unref?.();
   });
@@ -174,7 +174,7 @@ export default function tokenSpeedExtension(pi: ExtensionAPI): void {
       ttftHistory.push(Math.max(now - ttftBase, 0));
       while (ttftHistory.length > TTFT_SAMPLES) ttftHistory.shift();
       samples.push({ t: now, tokens: 0 }); // 基线:首个 token 到达时刻
-      show(ctx, `⚡ --${ttftSuffix(ctx)}${longSuffix(ctx, now)}`); // TTFT 已可用,无需等待速度样本
+      show(ctx, `🚀 --${ttftSuffix(ctx)}${longSuffix(ctx, now)}`); // TTFT 已可用,无需等待速度样本
     }
     lastTokenAt = now;
     estimated += estimateTokens(e.delta);
@@ -195,14 +195,14 @@ export default function tokenSpeedExtension(pi: ExtensionAPI): void {
     // 首尾 delta 间隔过短:流式不成立(缓冲后一次性到达),速度无意义
     const end = Date.now();
     if (lastTokenAt - firstTokenAt < MIN_ELAPSED_MS || tokens <= 0) {
-      show(ctx, `⚡ --${ttftSuffix(ctx)}${longSuffix(ctx, end)}`);
+      show(ctx, `🚀 --${ttftSuffix(ctx)}${longSuffix(ctx, end)}`);
       return;
     }
 
     const ms = end - firstTokenAt;
     records.push({ end, tokens, ms });
     const speed = (tokens / ms) * 1000;
-    show(ctx, `⚡ ${fmt(speed)}${exact ? "" : "~"} tok/s${ttftSuffix(ctx)}${longSuffix(ctx, end)}`);
+    show(ctx, `🚀 ${fmt(speed)}${exact ? "" : "~"} tok/s${ttftSuffix(ctx)}${longSuffix(ctx, end)}`);
   });
 
   pi.on("session_shutdown", async (_event, ctx) => {

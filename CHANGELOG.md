@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Use `🚀` instead of `⚡` for token-speed status in waiting, streaming and completed states; keep speed, TTFT and timing calculations unchanged.
+
 - Show primary Codex quota only once through pi-usage, with a `🎫` prefix (including Fast/unknown states). Hide the duplicate `📊 openai-codex` chip while preserving second-account quota, manual queries and Fast behavior.
 
 - Hide the native footer cost amount and subscription `(sub)` label in the thin wrapper, including truncated fee fragments on narrow terminals. Keep token/context/auto-compaction/model information, today statistics and underlying accounting unchanged.
