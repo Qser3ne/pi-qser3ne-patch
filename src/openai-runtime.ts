@@ -12,6 +12,8 @@ const FAILURE_BACKOFF_MS = 30_000;
 const COUNTDOWN_MS = 60_000;
 
 export interface OpenAIRuntimeDeps extends RuntimeDeps {
+  /** Let pi-usage own primary Codex quota display; alias/manual queries still work. */
+  publishCodexStatus?: boolean;
   readCredential?: (provider: string) => unknown;
 }
 
@@ -39,7 +41,10 @@ export function createOpenAIRuntime(deps: OpenAIRuntimeDeps): Runtime {
       if (!/stale|disposed/i.test(error instanceof Error ? error.message : String(error))) throw error;
     }
   };
-  const status = (ctx: ExtensionContext, value?: string) => safe(() => ctx.ui.setStatus(STATUS_KEY, value));
+  const status = (ctx: ExtensionContext, value?: string, provider = ctx.model?.provider) => safe(() => {
+    const hidden = deps.publishCodexStatus === false && provider === "openai-codex";
+    ctx.ui.setStatus(STATUS_KEY, hidden ? undefined : value);
+  });
   const notify = (ctx: ExtensionContext, text: string, level: "info" | "warning" | "error") =>
     safe(() => ctx.ui.notify(text, level));
   const cancel = () => {
@@ -59,7 +64,7 @@ export function createOpenAIRuntime(deps: OpenAIRuntimeDeps): Runtime {
     refreshTimer.unref?.();
   };
   const publish = (ctx: ExtensionContext, provider: OpenAIProvider, usage: OpenAIUsage, gen: number) => {
-    status(ctx, formatOpenAIChip(provider, usage, now()));
+    status(ctx, formatOpenAIChip(provider, usage, now()), provider);
     if ([...usage.plan, ...usage.app].some((window) => window.resetsAt !== null && window.resetsAt > now())) {
       countdownTimer = setTimer(() => {
         countdownTimer = undefined;
@@ -78,7 +83,7 @@ export function createOpenAIRuntime(deps: OpenAIRuntimeDeps): Runtime {
       warned = true;
       notify(ctx, "pi-sub2api-usage.json is invalid; using defaults (OpenAI companion disabled).", "warning");
     }
-    status(ctx, `📊 ${provider} checking`);
+    status(ctx, `📊 ${provider} checking`, provider);
     try {
       const options = {
         agentDir: deps.agentDir, signal, useCodexForOpenAI: settings.openai.useCodex,
@@ -88,7 +93,7 @@ export function createOpenAIRuntime(deps: OpenAIRuntimeDeps): Runtime {
       if (!current()) return;
       if (!auth.headers) {
         cache = failure = undefined;
-        status(ctx, "📊 openai ChatGPT connected; quota needs Codex companion");
+        status(ctx, "📊 openai ChatGPT connected; quota needs Codex companion", provider);
         if (manual) notify(ctx,
           `Native OpenAI has no supported numerical usage API. To query experimentally, /login openai-codex with the same ChatGPT account/workspace and set "openai": { "useCodex": true } in pi-sub2api-usage.json. Manage usage: ${OPENAI_MANAGE_USAGE_URL}`,
           "info");
@@ -98,7 +103,7 @@ export function createOpenAIRuntime(deps: OpenAIRuntimeDeps): Runtime {
       const key = auth.fingerprint;
       // Revalidate even cache hits so account switches/logout never reuse another login's quota.
       if (!manual && failure?.key === key && failure.until > now()) {
-        status(ctx, `📊 ${provider} error: ${failure.text}`);
+        status(ctx, `📊 ${provider} error: ${failure.text}`, provider);
         schedule(ctx, provider, gen, failure.until - now());
         return;
       }
@@ -133,7 +138,7 @@ export function createOpenAIRuntime(deps: OpenAIRuntimeDeps): Runtime {
       // Failed auth invalidates previous numerical quota, including cached data.
       cache = undefined;
       const text = openAIErrorText(error);
-      status(ctx, `📊 ${provider} error: ${text}`);
+      status(ctx, `📊 ${provider} error: ${text}`, provider);
       if (manual) notify(ctx, text, "error");
       schedule(ctx, provider, gen, FAILURE_BACKOFF_MS);
     }

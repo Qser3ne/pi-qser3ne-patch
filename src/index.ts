@@ -15,7 +15,7 @@ export default function qser3nePatchExtension(pi: ExtensionAPI): void {
   tokenSpeedExtension(pi);
   daybreak(pi);
   pi.registerProvider(createCodexAccountProvider());
-  const runtime = createRuntime({ agentDir: getAgentDir() });
+  const runtime = createRuntime({ agentDir: getAgentDir(), publishCodexStatus: false });
   pi.on("session_start", (_event, ctx) => runtime.handleEvent(ctx, ctx.model));
   pi.on("session_tree", (_event, ctx) => runtime.handleEvent(ctx, ctx.model));
   pi.on("model_select", (event, ctx) => runtime.handleEvent(ctx, event.model));

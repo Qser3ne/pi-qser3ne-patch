@@ -109,8 +109,9 @@ function correctCodexFastMessageCost(message, model, fastRequested, capability =
   return { ...message, usage: correctedUsage };
 }
 function codexFastStatusLabel(status, enabled) {
-  if (!enabled || !/^codex(?:\s|$)/u.test(status)) return status;
-  return status === "codex" ? "codex fast" : `codex fast${status.slice("codex".length)}`;
+  if (!/^codex(?:\s|$)/u.test(status)) return status;
+  const label = !enabled ? status : status === "codex" ? "codex fast" : `codex fast${status.slice("codex".length)}`;
+  return `🎫 ${label}`;
 }
 function isOfficialCodexModel(model) {
   if (!["openai-codex", "openai-codex-1"].includes(model?.provider) || !hasApi(model, "openai-codex-responses")) {
@@ -1843,7 +1844,7 @@ function registerCodexFastMode(pi, settingsRuntime, refreshStatus, options = {})
       const enabled = settingsRuntime.get().settings.codexFastMode;
       const capability = catalog.get(model);
       if (enabled && codexFastAvailability(model, enabled, capability).kind === "unknown" && /^codex(?:\s|$)/u.test(status)) {
-        return `codex (Fast unknown)${status.slice("codex".length)}`;
+        return `🎫 codex (Fast unknown)${status.slice("codex".length)}`;
       }
       return codexFastStatusLabel(status, codexFastIsEffective(model, enabled, capability));
     },

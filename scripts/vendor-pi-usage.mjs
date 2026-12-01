@@ -24,6 +24,9 @@ for (const file of files) {
   let code = readFileSync(join(upstream, "dist", file), "utf8");
   hashes[file] = createHash("sha256").update(code).digest("hex");
   if (file === "index.ts") {
+    code = replaceOnce(code, "return `codex (Fast unknown)${status.slice(\"codex\".length)}`;", "return `🎫 codex (Fast unknown)${status.slice(\"codex\".length)}`;");
+    // Preserve upstream Fast decoration, add a quota ticket icon.
+    code = replaceOnce(code, "  if (!enabled || !/^codex(?:\\s|$)/u.test(status)) return status;\n  return status === \"codex\" ? \"codex fast\" : `codex fast${status.slice(\"codex\".length)}`;", "  if (!/^codex(?:\\s|$)/u.test(status)) return status;\n  const label = !enabled ? status : status === \"codex\" ? \"codex fast\" : `codex fast${status.slice(\"codex\".length)}`;\n  return `🎫 ${label}`;");
     code = replaceOnce(code, 'if (model?.provider !== "openai-codex") return { kind: "not-codex" };', 'if (!["openai-codex", "openai-codex-1"].includes(model?.provider)) return { kind: "not-codex" };');
     code = replaceOnce(code, 'if (model?.provider !== "openai-codex" || !hasApi(model, "openai-codex-responses")) {', 'if (!["openai-codex", "openai-codex-1"].includes(model?.provider) || !hasApi(model, "openai-codex-responses")) {');
     code = replaceOnce(code, 'if (ctx.model?.provider !== "openai-codex") {', 'if (!["openai-codex", "openai-codex-1"].includes(ctx.model?.provider)) {');

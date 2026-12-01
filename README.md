@@ -91,6 +91,8 @@ pi install git:github.com/Qser3ne/pi-qser3ne-patch
 
 配置文件应执行 `chmod 600`，不要提交真实凭据。需要管理员权限及有适用额度窗口的订阅账号。可选 token、route、method、refreshMs、usageSource 的定义及手动查询/超时的现有边界见 [Sub2API 档案](docs/archive/sub2api-usage/archive.md)。
 
+主账号 `openai-codex` 额度只显示内置 pi-usage 的一份，例如 `🎫 codex fast 81% ↻ 5d23h`，不再重复显示 `📊 openai-codex …`；Fast 关闭时保留 `🎫 codex …`。第二账号的独立额度及手动查询保持不变。
+
 原生 OpenAI 的两个 companion 开关属于不同模块，配置前分别查看 [原生额度](docs/archive/native-subscription-usage/archive.md) 与 [内置 usage](docs/archive/provider-usage/archive.md)，不要混用配置文件。
 
 ## 开发与卸载

@@ -4,9 +4,16 @@ import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-a
 import { calculateCost, normalizeContext } from "@earendil-works/pi-ai";
 import { createCodexAccountProvider } from "../src/codex-accounts.ts";
 import {
-  codexFastAvailability, rewriteCodexFastPayload, resolveCodexResetAuth,
+  codexFastAvailability, codexFastStatusLabel, rewriteCodexFastPayload, resolveCodexResetAuth,
   registerCodexFastMode, createCodexFastCatalog,
 } from "../vendor/pi-usage/index.ts";
+
+test("Codex quota label has one ticket icon and retains Fast meaning", () => {
+  assert.equal(codexFastStatusLabel("codex 81% ↻ 5d23h 0s", true), "🎫 codex fast 81% ↻ 5d23h 0s");
+  assert.equal(codexFastStatusLabel("codex 81% ↻ 5d23h 0s", false), "🎫 codex 81% ↻ 5d23h 0s");
+  assert.equal(codexFastStatusLabel("codex", true), "🎫 codex fast");
+  assert.equal(codexFastStatusLabel("other 81%", true), "other 81%");
+});
 
 const ALIAS = "openai-codex-1";
 // Generated upstream JS infers the unknown capability's reason as required.
@@ -119,6 +126,7 @@ test("the original /fast toggles alias priority/default routing and corrects Fas
   try {
     await f.command();
     assert.equal(f.enabled(), true);
+    assert.equal(f.fast.decorateStatus({ ...f.ctx.model, id: "uncatalogued-model" }, "codex"), "🎫 codex (Fast unknown)");
     assert.equal(f.statuses.at(-1), "⚡ fast");
     assert.deepEqual(f.updates, [true]);
     assert.match(f.notifications.at(-1)!.text, /Fast mode enabled/);

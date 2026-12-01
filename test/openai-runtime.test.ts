@@ -12,7 +12,7 @@ const quota = { rate_limit: { primary_window: { used_percent: 23, limit_window_s
 const settle = async () => { for (let i = 0; i < 8; i++) await new Promise((resolve) => setImmediate(resolve)); };
 const jwt = (id: string) => `header.${Buffer.from(JSON.stringify({ "https://api.openai.com/auth": { chatgpt_account_id: id } })).toString("base64url")}.signature`;
 
-function fixture() {
+function fixture(publishCodexStatus = true) {
   const agentDir = mkdtempSync(join(tmpdir(), "openai-usage-test-"));
   let now = NOW;
   let source = "OAuth";
@@ -37,7 +37,7 @@ function fixture() {
     },
   };
   const runtime = createRuntime({
-    agentDir, now: () => now,
+    agentDir, publishCodexStatus, now: () => now,
     readCredential: (id) => credentials[id],
     fetchImpl: (async (url, init) => { calls.push({ url: String(url), signal: init?.signal, headers: init?.headers }); return respond(String(url), init); }) as typeof fetch,
     setTimeoutImpl: ((fn: () => void, delay: number) => {
@@ -282,5 +282,42 @@ test("shutdown aborts requests, clears timers, and repeated shutdown is harmless
     f.advance(360000); await settle();
     assert.equal(f.calls.length, count);
     assert.equal(f.statuses.at(-1), undefined);
+  } finally { f.close(); }
+});
+
+
+test("unified mode suppresses duplicate primary Codex status but retains manual queries", async () => {
+  const f = fixture(false);
+  try {
+    f.event(); await settle();
+    assert.ok(f.calls.length > 0);
+    assert.ok(f.statuses.every(value => value === undefined), "no checking/error/quota duplicate");
+    await f.manual();
+    assert.ok(f.notifications.some(item => item.text.includes("Manage usage:")));
+    assert.ok(f.statuses.every(value => value === undefined));
+    f.respond(async () => new Response("", { status: 401 }));
+    await f.manual();
+    assert.ok(f.notifications.some(item => item.level === "error"));
+    assert.ok(f.statuses.every(value => value === undefined));
+  } finally { f.close(); }
+});
+
+test("second account keeps its sole quota display because pi-usage does not publish alias quotas", async () => {
+  const f = fixture(false);
+  try {
+    f.ctx.model.provider = "openai-codex-1";
+    f.credentials["openai-codex-1"] = { ...f.credentials["openai-codex"] };
+    f.event(); await settle();
+    assert.match(f.statuses.at(-1)!, /openai-codex-1 5h 77%/);
+  } finally { f.close(); }
+});
+
+test("unified display suppression does not hide native OpenAI companion status", async () => {
+  const f = fixture(false);
+  try {
+    f.ctx.model.provider = "openai";
+    f.ctx.model.baseUrl = "https://api.openai.com/v1";
+    f.event(); await settle();
+    assert.match(f.statuses.at(-1)!, /openai ChatGPT connected/);
   } finally { f.close(); }
 });

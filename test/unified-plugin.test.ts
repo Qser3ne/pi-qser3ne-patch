@@ -76,6 +76,8 @@ test("unified entry preserves the native footer without duplicating token comman
   assert.equal(h.commands.has("token-usage"), false);
   await h.emit("session_start");
   assert.equal(h.footers.length, 0);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.statuses.has("sub2api-usage"), false, "the unified entry must suppress its duplicate Codex quota");
 });
 
 test("unified entry retains herdr background activity alongside existing feature lifecycles", async (t) => {

@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Show primary Codex quota only once through pi-usage, with a `🎫` prefix (including Fast/unknown states). Hide the duplicate `📊 openai-codex` chip while preserving second-account quota, manual queries and Fast behavior.
+
 - Hide the native footer cost amount and subscription `(sub)` label in the thin wrapper, including truncated fee fragments on narrow terminals. Keep token/context/auto-compaction/model information, today statistics and underlying accounting unchanged.
 
 - Place today token/CH statistics in the native footer\'s second-row alignment gap using a thin wrapper around the existing host-owned FooterComponent. Keep other rows and native information unchanged; hide today when space is insufficient, restore on disposal, and fall back to a standard status with a warning if the native component cannot be located. No pi-statusline dependency or renderer copy.
