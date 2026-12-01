@@ -205,3 +205,86 @@ test("hides nonzero native fee and truncated fee fragments on narrow terminals",
   }
   display.dispose();
 });
+
+
+function addUsage(h: ReturnType<typeof fixture>) {
+  const usage = (input: number, output: number, cacheRead: number, cacheWrite = 0) => ({
+    input, output, cacheRead, cacheWrite, totalTokens: input + output + cacheRead + cacheWrite,
+    cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+  });
+  const entries = [
+    { type: "usage", usage: usage(629000, 76000, 35000000, 1000) },
+    { type: "message", message: { role: "assistant", usage: usage(100, 80, 49900) } },
+  ];
+  h.session.sessionManager.getEntries = () => entries;
+  return entries;
+}
+
+test("hides session input/output/cache/hit rate but preserves today, context and accounting", () => {
+  const h = fixture(), entries = addUsage(h);
+  const original = h.native.render(180);
+  for (const value of ["↑629k", "↓76k", "R35M", "W1.0k", "CH99.8%"]) assert.ok(original[1].includes(value), value);
+  const display = attachNativeFooterToday(h.ctx);
+  display.setText("📊 today 16.5M CH 97.2%");
+  const lines = h.render(180);
+  for (const value of ["↑629k", "↓76k", "R35M", "W1.0k", "CH99.8%"]) assert.ok(!lines[1].includes(value), value);
+  assert.ok(lines[1].includes("10.0%/100k (auto)"));
+  assert.ok(lines[1].includes("📊 today 16.5M CH 97.2%"));
+  assert.equal(lines[0], original[0]);
+  assert.equal(lines[2], original[2]);
+  assert.equal(visibleWidth(lines[1]), visibleWidth(original[1]));
+  assert.equal(lines[1].indexOf("model"), original[1].indexOf("model"));
+  assert.equal(h.session.sessionManager.getEntries(), entries);
+  assert.deepEqual(h.native.render(180), original);
+  display.dispose();
+  assert.deepEqual(h.render(180), original);
+});
+
+test("hidden session counters do not leak as truncated fragments on narrow terminals", () => {
+  const h = fixture(); addUsage(h);
+  const display = attachNativeFooterToday(h.ctx);
+  for (let width = 1; width <= 100; width++) {
+    const lines = h.render(width);
+    assert.doesNotMatch(lines[1], /[↑↓]|R[\d.]|W[\d.]|CH|C\.\.\./, `width ${width}`);
+    for (const line of lines) assert.ok(visibleWidth(line) <= width, `width ${width}`);
+  }
+  display.dispose();
+});
+
+test("standalone output/cache counters are hidden even without an input field", () => {
+  for (const field of ["output", "cacheRead", "cacheWrite"] as const) {
+    const h = fixture();
+    h.session.sessionManager.getEntries = () => [{ type: "message", message: { role: "assistant", usage: {
+      input: 0, output: 0, cacheRead: 0, cacheWrite: 0, totalTokens: 1000, [field]: 1000,
+      cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+    } } }];
+    const display = attachNativeFooterToday(h.ctx);
+    assert.doesNotMatch(h.render(160)[1], /↓|R1|W1|CH/);
+    assert.ok(h.render(160)[1].includes("10.0%/100k (auto)"));
+    display.dispose();
+  }
+});
+
+test("freed counter columns fit today while colored context remains intact", () => {
+  const h = fixture(); addUsage(h);
+  h.session.getContextUsage = () => ({ contextWindow: 100000, percent: 95 });
+  const original = h.native.render(90);
+  const display = attachNativeFooterToday(h.ctx);
+  display.setText("📊 today 16.5M CH 97.2%");
+  const lines = h.render(90);
+  assert.ok(lines[1].includes("95.0%/100k (auto)"));
+  assert.ok(lines[1].includes("📊 today 16.5M CH 97.2%"));
+  assert.ok(lines[1].includes("model"));
+  assert.equal(visibleWidth(lines[1]), visibleWidth(original[1]));
+  display.dispose();
+});
+
+test("stats-like model IDs and extension statuses are not hidden", () => {
+  const h = fixture();
+  h.session.state.model.id = "↑629k ↓76k R35M W1k CH99.8%";
+  h.statuses.set("another", "↑629k ↓76k R35M CH99.8%");
+  const original = h.native.render(180);
+  const display = attachNativeFooterToday(h.ctx);
+  assert.deepEqual(h.render(180), original);
+  display.dispose();
+});

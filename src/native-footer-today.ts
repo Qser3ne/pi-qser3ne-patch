@@ -27,13 +27,17 @@ function insertToday(line: string, text: string): string {
     + line.slice(gap.index + gap[0].length);
 }
 
-/** Remove only the native stats fee, never currency text inside model IDs/statuses. */
-function hideFee(line: string): string {
+/** Hide session counters/fee only in native stats, never model IDs or extension statuses. */
+function hideSessionStats(line: string): string {
   const gap = / {2,}/.exec(line);
   const prefix = gap ? line.slice(0, gap.index) : line;
   // Accept incomplete numeric/subscription fragments too: native truncation may
   // already have shortened the fee on a narrow terminal before we see the row.
-  const cleaned = prefix.replace(/\$(?:\d+(?:\.\d*)?)?(?: \((?:sub\)?|su|s)?)? ?/, "");
+  const cleaned = prefix
+    .replace(/\$(?:\d+(?:\.\d*)?)?(?: \((?:sub\)?|su|s)?)? ?/, "")
+    // Counters are a leading, single-spaced run before context usage. Keep ANSI
+    // styles and accept terminal-truncated values/labels (including a lone C).
+    .replace(/^((?:\x1b\[[\d;]*m)*)(?:(?:[↑↓RW]|CH)[\d.kM%]*(?: |(?=\x1b|$))|C\.{0,3}(?=\x1b|$))+/, "$1");
   if (cleaned === prefix) return line;
   if (!gap) return cleaned;
   // Return the removed columns to alignment padding, preserving model position.
@@ -73,7 +77,7 @@ export function attachNativeFooterToday(ctx: ExtensionContext): { setText(text: 
             // Leading/trailing model whitespace makes the real padding boundary ambiguous.
             const ambiguous = /^\s|\s$/.test(ctx.model?.id ?? "");
             if (active && lines[1] !== undefined) {
-              lines[1] = hideFee(lines[1]);
+              lines[1] = hideSessionStats(lines[1]);
               if (!ambiguous) lines[1] = insertToday(lines[1], text);
             }
             return lines;

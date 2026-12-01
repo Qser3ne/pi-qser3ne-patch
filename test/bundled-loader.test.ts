@@ -113,7 +113,10 @@ test("production-only package loads through Pi's bundled loader and is selectabl
       mode: "tui", hasUI: true, cwd: temp, model: undefined, scopedModels: [], isIdle: () => true,
       modelRegistry: { getAvailable: () => [{ provider: "fixture", id: "m" }], getAll: () => [] },
       sessionManager: {
-        getBranch: () => [], getEntries: () => [], getSessionId: () => "today",
+        getBranch: () => [], getEntries: () => [{ type: "usage", usage: {
+          input: 629000, output: 76000, cacheRead: 35000000, cacheWrite: 1000, totalTokens: 35706000,
+          cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
+        } }], getSessionId: () => "today",
         getSessionDir: () => sessions, getSessionName: () => undefined,
         getCwd: () => temp, getEntryCount: () => 0, getLeafId: () => null,
       },
@@ -131,6 +134,7 @@ test("production-only package loads through Pi's bundled loader and is selectabl
     }, { getGitBranch: () => undefined, getAvailableProviderCount: () => 0, getExtensionStatuses: () => statuses });
     footerOwner.footer.dispose = () => assert.fail("wrapper must not dispose host-owned footer");
     footerContainer.addChild(footerOwner.footer);
+    assert.match(footerOwner.footer.render(160)[1], /↑629k/, "real native footer exposes seeded usage before wrapping");
     const render = () => footerContainer.children[0].render(160) as string[];
     const emit = async (name: string, event: object) => {
       for (const handler of loaded.extensions[0].handlers.get(name) ?? []) await handler(event, ctx);
@@ -138,6 +142,7 @@ test("production-only package loads through Pi's bundled loader and is selectabl
     try {
       await emit("session_start", { type: "session_start", reason: "startup" });
       assert.ok(render()[1].includes("📊 today …"), "unified entry must annotate the native second row");
+      assert.doesNotMatch(render()[1], /[↑↓]|R35M|W1\.0k/, "unified entry must hide session counters");
       // Wait for disk I/O to complete, with a bounded failure rather than a fixed sleep.
       const deadline = Date.now() + 3000;
       while (!render()[1].includes("📊 today 200 CH 80.0%") && Date.now() < deadline) {

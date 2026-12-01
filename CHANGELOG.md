@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Hide native session input/output/cache token counters and latest cache-hit rate (`↑ / ↓ / R / W / CH`) in the footer wrapper, including narrow-terminal fragments. Preserve today statistics, context/auto/model information and underlying usage records.
+
 - Use `🚀` instead of `⚡` for token-speed status in waiting, streaming and completed states; keep speed, TTFT and timing calculations unchanged.
 
 - Show primary Codex quota only once through pi-usage, with a `🎫` prefix (including Fast/unknown states). Hide the duplicate `📊 openai-codex` chip while preserving second-account quota, manual queries and Fast behavior.
