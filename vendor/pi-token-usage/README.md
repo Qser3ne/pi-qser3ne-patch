@@ -1,11 +1,15 @@
-# Pure token collector snapshot
+# Pure collector + read-only global query snapshot
 
-Source: Qser3ne/pi-token-usage at `295bfb579ff4d159683f6400cffdeb683c461b54` (same author/project family). Only the seven pure collector modules are copied unchanged; no extension entry, commands or report rendering is initialized. File SHA-256 values are recorded in `upstream.json`. The source repository declares no standalone license; this is a source snapshot for this author's private patch package, not a third-party relicense.
+Source: Qser3ne/pi-token-usage (same author/project family). File hashes and provenance are in `upstream.json`. This package uses the full upstream commit `5c5d148ba2ddd801f23d9074d5b49691d2752b21`, without a development marker. The 13 pure-module hashes are verified against that commit.
 
-Regenerate from a checkout containing that exact commit and unchanged source files:
+Only the fixed collector/scanner and remote protocol/configuration/time/transport/query graph is copied unchanged. No extension entry, commands, uploader, runtime, server or SQLite module is included. The source repository declares no standalone license; this is the author's private source snapshot, not a third-party relicense.
+
+Development regeneration (source checkout is never a runtime dependency):
 
 ```sh
-node scripts/vendor-token-usage.mjs /path/to/pi-token-usage
+node scripts/vendor-token-usage.mjs --working-tree /path/to/pi-token-usage
 ```
 
-The default development source is `../pi-token-usage`; it is never accessed at runtime. Extraction uses `git show <pinned-commit>:src/<file>`, not the source checkout's current HEAD. Disk cache format/path stays compatible with the independent command package.
+Default pinned mode uses `git show <complete-commit>:src/<file>` and refuses source drift before modifying the target. Regenerate a release snapshot without `--working-tree` after updating the generator's full SHA to an already-published upstream commit. The explicit working-tree mode remains development-only (`commit:null`, `snapshot:"development"`) and must not be published. Verify hashes/tests before publishing this package and parent submodule pointers.
+
+Remote queries never register/upload or initialize SQLite. Optional credential-free identity metadata written by the independent uploader is read only to reject a replaced statistics server.

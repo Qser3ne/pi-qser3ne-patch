@@ -4,11 +4,14 @@ import { mkdtemp, mkdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { ExtensionContext } from "@earendil-works/pi-coding-agent";
-import { createRollingUsageController, formatRollingUsage } from "../src/rolling-token-usage.ts";
+import { createRollingUsageController as createController, formatRollingUsage } from "../src/rolling-token-usage.ts";
 import { collectUsage } from "../vendor/pi-token-usage/collector.ts";
 import { aggregate } from "../vendor/pi-token-usage/query.ts";
 import type { UsageReport } from "../vendor/pi-token-usage/types.ts";
 
+function createRollingUsageController(options: Parameters<typeof createController>[0]) {
+  return createController({ loadSettings: () => ({}), ...options });
+}
 const NOW = Date.parse("2026-11-09T12:00:00Z");
 const localDate = new Date(NOW);
 const MIDNIGHT = new Date(localDate.getFullYear(), localDate.getMonth(), localDate.getDate()).getTime();
@@ -239,6 +242,40 @@ test("temporary model catalogue failure invalidates stale scans but the next ref
   assert.equal(controller.getText(), "8 CH —");
 });
 
+for(const zone of ['UTC','Asia/Shanghai','America/New_York'])test('remote today always uses UTC+8 in '+zone,async t=>{
+  const original=process.env.TZ;process.env.TZ=zone;t.after(()=>{if(original===undefined)delete process.env.TZ;else process.env.TZ=original;});
+  let request:any,failed=false,local=0;
+  const ctx=context(),controller=createRollingUsageController({agentDir:'/agent',now:()=>Date.parse('2026-11-30T16:00:00Z'),
+    loadSettings:()=>({remote:{url:'https://stats.example.invalid',token:'shared-key'}}),
+    collect:async()=>{local++;throw Error('no local fallback');},
+    queryRemote:async(_settings,query)=>{request=query;if(failed)throw Error('offline');return report(1100);}});
+  t.after(()=>controller.dispose());controller.start(ctx,()=>{});await flush();
+  assert.equal(controller.getText(),'1.1K CH —');assert.equal(local,0);
+  assert.equal(request.range.start,Date.parse('2026-11-30T16:00:00Z'));
+  assert.deepEqual(request.allowedModels,[{provider:'a',id:'m'}]);
+  failed=true;controller.refresh(ctx,true);await flush();assert.equal(controller.getText(),'unavailable');assert.equal(local,0);
+});
+for(const outcome of ['success','failure'])test('configuration mutation rejects remote stale '+outcome,async t=>{
+  let settings={remote:{url:'https://old.example.invalid',token:'old-key'}};
+  const pending:Array<{resolve(r:UsageReport):void;reject(e:Error):void}>=[],urls:string[]=[],published:string[]=[];
+  const controller=createRollingUsageController({agentDir:'/agent',loadSettings:()=>settings,
+    queryRemote:(target)=>{urls.push(target.url);return new Promise((resolve,reject)=>pending.push({resolve,reject}));},
+    collect:async()=>{throw Error('must not scan');}});
+  t.after(()=>controller.dispose());controller.start(context(),()=>published.push(controller.getText()));
+  settings={remote:{url:'https://new.example.invalid',token:'new-key'}};
+  if(outcome==='success')pending.shift()!.resolve(report(999));else pending.shift()!.reject(Error('old-target'));
+  await flush();assert.equal(controller.getText(),'…');assert.deepEqual(urls,['https://old.example.invalid','https://new.example.invalid']);
+  assert.equal(published.includes('999 CH —'),false);assert.equal(published.includes('unavailable'),false);
+  pending.shift()!.resolve(report(42));await flush();assert.equal(controller.getText(),'42 CH —');
+});
+test('a new configured target clears the previous successful number before waiting for it',async t=>{
+  let settings={remote:{url:'https://first.example.invalid',token:'shared-key'}},finish:((r:UsageReport)=>void)|undefined,calls=0;
+  const ctx=context(),controller=createRollingUsageController({agentDir:'/agent',loadSettings:()=>settings,
+    queryRemote:async()=>++calls===1?report(42):new Promise(yes=>{finish=yes;})});
+  t.after(()=>controller.dispose());controller.start(ctx,()=>{});await flush();assert.equal(controller.getText(),'42 CH —');
+  settings={remote:{url:'https://second.example.invalid',token:'shared-key'}};controller.refresh(ctx,true);
+  assert.equal(controller.getText(),'…');finish!(report(8));await flush();assert.equal(controller.getText(),'8 CH —');
+});
 test("real collector preserves fork deduplication, child-summary coordination and model filtering", async t => {
   const root = await mkdtemp(join(tmpdir(), "rolling-tokens-"));
   t.after(() => rm(root, { recursive: true, force: true }));

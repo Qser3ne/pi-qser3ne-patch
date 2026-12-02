@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Add opt-in central-statistics today queries through the shared pi-token-usage configuration, UTC+8 calendar boundaries, strict global response validation and unavailable-on-failure semantics. Keep local defaults and the native footer unchanged; no duplicate uploader, SQLite initialization or token commands. The collector/query snapshot is pinned to the complete upstream commit; explicit development snapshots remain non-publishable.
+
 - Hide native session input/output/cache token counters and latest cache-hit rate (`↑ / ↓ / R / W / CH`) in the footer wrapper, including narrow-terminal fragments. Preserve today statistics, context/auto/model information and underlying usage records.
 
 - Use `🚀` instead of `⚡` for token-speed status in waiting, streaming and completed states; keep speed, TTFT and timing calculations unchanged.

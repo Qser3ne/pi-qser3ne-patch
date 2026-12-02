@@ -1,6 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
@@ -9,7 +10,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 const require = createRequire(import.meta.url);
 const repo = fileURLToPath(new URL("..", import.meta.url));
 
-test("production-only package loads through Pi's bundled loader and is selectable by /login ID", async () => {
+test("production-only package loads through Pi's bundled loader and is selectable by /login ID", async (t) => {
   // No manual jiti aliases: this must exercise exactly the bundled distribution's
   // embedded module map. A production-like sandbox deliberately has no physical
   // pi-ai peer dependency, so unsupported provider subpath imports cannot pass.
@@ -150,6 +151,26 @@ test("production-only package loads through Pi's bundled loader and is selectabl
       }
       assert.ok(render()[1].includes("📊 today 200 CH 80.0%"));
       assert.equal(statuses.has("today-token-usage"), false, "no duplicate on extension status row");
+      const serverId=randomUUID();let offline=false,queries=0;
+      t.mock.method(globalThis,"fetch",async (url:any,init:any)=>{
+        if(offline)throw Error("stats offline");
+        if(String(url).endsWith("/identity"))return new Response(JSON.stringify({version:1,serverId,serverTime:Date.now()}));
+        assert.ok(String(url).endsWith("/query"),"patch must not register or upload");
+        queries++;const q=JSON.parse(init.body),usage={input:20,output:800,cacheRead:80,cacheWrite:0,totalTokens:900};
+        return new Response(JSON.stringify({scope:"current-models",range:q.range,usage,models:[{provider:"fixture",model:"m",usage,recordCount:1}],recordCount:1,warnings:[],
+          remote:{serverId,generatedAt:Date.now(),devices:[],diagnostics:[]}}));
+      });
+      writeFileSync(join(temp,"pi-token-usage.json"),JSON.stringify({remote:{url:"https://statistics.example.invalid",token:"test-shared-key"}}));
+      await emit("turn_end",{type:"turn_end"});
+      const globalDeadline=Date.now()+3000;
+      while(!render()[1].includes("📊 today 900 CH 80.0%")&&Date.now()<globalDeadline)await new Promise(yes=>setTimeout(yes,10));
+      assert.ok(render()[1].includes("📊 today 900 CH 80.0%"));assert.equal(queries,1);
+      assert.equal(existsSync(join(temp,"pi-token-usage","remote-v1")),false,"query-only patch creates no upload database");
+      offline=true;await emit("turn_end",{type:"turn_end"});
+      const offlineDeadline=Date.now()+3000;
+      while(!render()[1].includes("📊 today unavailable")&&Date.now()<offlineDeadline)await new Promise(yes=>setTimeout(yes,10));
+      assert.ok(render()[1].includes("📊 today unavailable"),"no stale global value or local fallback");
+      assert.doesNotMatch(render()[1],/[↑↓]|R35M|W1\\.0k/);
     } finally {
       await emit("session_shutdown", { type: "session_shutdown", reason: "quit" });
       loaded.runtime.invalidate();

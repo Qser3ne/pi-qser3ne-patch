@@ -27,7 +27,7 @@ pi install /home/qser3ne-cr/application/pi-extensions/pi-qser3ne-patch
 
 ### 固定 Git 安装副本
 
-经用户授权提交、推送后，安装经过验证的新完整提交，替换旧来源后重载。本轮只修改开发仓库，不自动提交、推送或更改全局配置、安装副本与凭据。
+安装经过验证的 Git 提交，替换旧来源后重载。包本身不会更改全局配置、安装副本与凭据；修改开发目录不会自动更新现有安装。
 
 ## 显示与统计
 
@@ -36,8 +36,8 @@ pi install /home/qser3ne-cr/application/pi-extensions/pi-qser3ne-patch
 ```
 
 - `…` 为加载中，`0 CH —` 为无用量或输入分母为零，`unavailable` 为查询失败。
-- 范围是运行 Pi 的本机时区今日 00:00 至查询开始时刻，两端包含；跨午夜后下一次刷新重算。
-- 仅统计当前模型列表中模型的本机跨项目、跨会话已保存历史，不是服务商账单。
+- 默认本地模式：本机时区今日 00:00 至查询开始时刻；配置 remote 后：固定 Asia/Shanghai（UTC+8）今日 00:00 至查询开始时刻。两端包含，跨午夜后下一次刷新重算。
+- 仅统计发起查询方当前模型名单；本地模式读取本机历史，远端模式读取已成功上报的全局账本，不是服务商账单。
 - CH = 总缓存读取 / 总输入（普通输入 + 缓存读取 + 缓存写入），不包含输出，不是单次请求命中率。
 - 扫描、缓存或协调警告不改变总量文本，也不添加 `~`；扫描异步进行，不在 render 内访问磁盘。
 - 复用内存和 `pi-token-usage/cache-v1` 磁盘快照；轮次/agent 结束及模型变化后合并刷新（250ms），每 60 秒刷新。
@@ -46,6 +46,16 @@ pi install /home/qser3ne-cr/application/pi-extensions/pi-qser3ne-patch
 - 今日统计位于原版上下文第二行，模型信息旁的对齐空白中；空白不足时隐藏。原版会话统计和费用字段仅在显示层屏蔽，上下文、`(auto)` 和模型信息保留，真实 token/费用记录及独立查询不受影响。其余行仍由原版组件决定排序和截断；不提供第三方布局菜单。
 - 成功包装时今日统计不再发布到第三行；更新只请求重绘。关闭/重载恢复原版实例，不销毁宿主组件；若被其他 footer 替换则不抢占恢复。
 - 找不到原版实例或宿主接口不兼容时，不安装包装，回退 `today-token-usage` 标准状态项并发出提示；此时仍位于扩展状态行。
+
+## 可选远端模式（预览）
+
+自行在对应 agentDir 的 `pi-token-usage.json` 提供 `remote.url`、`remote.token` 和可选 `remote.deviceName`，例如 URL `https://stats.example.invalid`。服务部署与客户端启用均为显式操作；明文 HTTP 需显式 `allowInsecureHttp:true`。URL 无凭据、查询串或片段，不跟随重定向。
+
+只有独立 pi-token-usage 负责注册、持久入队与上报；本包只读取配置/匿名身份 pin 并查询，不创建远端数据库或第二个上传器。全局仅计每台机器首次成功登记之后的保存用量；缺源、离线延迟、未保存 usage 和无法证明的累计边界不保证完整。`/token` 详情可查看设备最后上报及覆盖诊断。
+
+远端失败显示 unavailable，旧成功数值不继续显示，不回退本机或假零；配置/名单/会话变化拒绝迟到成功和错误，切换目标时清除原值。UI render 只读取内存字符串，不进行网络/文件 I/O。未配置 remote 保持以上本地模式。
+
+当前 vendor 固定到 `upstream.json` 中的上游完整 SHA，并校验全部纯模块哈希；默认生成器从该提交再生并拒绝工作区漂移。显式 `--working-tree` 仍可生成标为 `commit:null/snapshot:development` 的开发快照，但不能将其直接发布。完整接入/备份/切换说明见 [pi-token-usage 客户端文档](https://github.com/Qser3ne/pi-token-usage/blob/main/docs/remote-client.md)。
 
 ## 离线验收
 

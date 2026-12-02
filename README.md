@@ -49,6 +49,12 @@ pi install git:github.com/Qser3ne/pi-qser3ne-patch
 
 加载后检查 `/fast`、`/usage` 没有重复数字后缀，且不再出现本包的 `/statusline`。来源、许可证和再生操作见 [pi-usage](vendor/pi-usage/README.md) 和 [纯 token 统计模块](vendor/pi-token-usage/README.md)。本地开发版与固定 Git 版本的区别见 [状态项操作页](docs/rolling-token-status.md)。
 
+## 可选多机 today（预览）
+
+使用与独立 pi-token-usage 相同的 `<agentDir>/pi-token-usage.json` 配置。启用 remote 后，today 查询全局已上报用量，按 Asia/Shanghai（UTC+8）切日；失败为 unavailable，不保留旧数字或回退本机。没有 remote 时保持原本本机零点统计。
+
+每台上报设备必须启用独立 pi-token-usage；本补丁仅查询，不注册设备、不启动第二个上传器或 SQLite。接入只计首次成功登记之后的消费，名单沿用查询端当前 `/model` 默认范围。详见 [状态项操作页](docs/rolling-token-status.md) 和 [客户端操作说明](https://github.com/Qser3ne/pi-token-usage/blob/main/docs/remote-client.md)。薄 footer、额度、Fast、Daybreak、🚀 速度及独立查询均保留。随包的纯查询快照固定到上游完整提交，来源及再生方式见 vendor 文档；安装/更新不会自动部署服务或启用上报。
+
 ## Codex 账号操作
 
 1. 原账号可继续使用 `/login openai-codex`。
