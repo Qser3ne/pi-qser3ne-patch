@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Render the token-speed status on its own footer line between the native statistics row and the remaining extension statuses when the thin native-footer wrapper is active. Keep other statuses joined by host rules, leave truncated or unwrapped status lines untouched, and restore the native layout on disposal.
+
 - Add opt-in central-statistics today queries through the shared pi-token-usage configuration, UTC+8 calendar boundaries, strict global response validation and unavailable-on-failure semantics. Keep local defaults and the native footer unchanged; no duplicate uploader, SQLite initialization or token commands. The collector/query snapshot is pinned to the complete upstream commit; explicit development snapshots remain non-publishable.
 
 - Hide native session input/output/cache token counters and latest cache-hit rate (`↑ / ↓ / R / W / CH`) in the footer wrapper, including narrow-terminal fragments. Preserve today statistics, context/auto/model information and underlying usage records.

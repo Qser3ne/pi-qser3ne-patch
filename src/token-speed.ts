@@ -15,7 +15,7 @@
 
 import type { ExtensionAPI, ExtensionContext } from "@earendil-works/pi-coding-agent";
 
-const STATUS_KEY = "token-speed";
+export const STATUS_KEY = "token-speed";
 const WINDOW_MS = 2000; // 瞬时速度滑动窗口
 const RENDER_INTERVAL_MS = 250; // 渲染定时器间隔
 const MIN_ELAPSED_MS = 300; // 低于该时长不显示,避免首个 delta 速度爆表

@@ -288,3 +288,87 @@ test("stats-like model IDs and extension statuses are not hidden", () => {
   assert.deepEqual(h.render(180), original);
   display.dispose();
 });
+
+test("token-speed status moves to its own line between stats and remaining statuses", () => {
+  const h = fixture();
+  h.statuses.clear();
+  h.statuses.set("mcp", "🔌 MCP: 2 servers enabled");
+  h.statuses.set("token-speed", "🚀 143 tok/s · TTFT 1.6s · 121 tok/s");
+  h.statuses.set("worktime", "47s");
+  const display = attachNativeFooterToday(h.ctx);
+  display.setText("📊 today 228.3M CH 96.4%");
+  const native = h.native.render(160);
+  const lines = h.render(160);
+  assert.equal(lines.length, 4);
+  assert.equal(lines[0], native[0]);
+  assert.ok(lines[1].includes("📊 today 228.3M CH 96.4%"));
+  assert.equal(lines[2], "🚀 143 tok/s · TTFT 1.6s · 121 tok/s");
+  assert.equal(lines[3], "🔌 MCP: 2 servers enabled 47s");
+  display.dispose();
+  assert.deepEqual(h.render(160), h.native.render(160));
+});
+
+test("token-speed alone occupies the third line without an empty status row", () => {
+  const h = fixture();
+  h.statuses.clear();
+  h.statuses.set("token-speed", "🚀 --");
+  const display = attachNativeFooterToday(h.ctx);
+  const lines = h.render(100);
+  assert.equal(lines.length, 3);
+  assert.equal(lines[2], "🚀 --");
+  display.dispose();
+});
+
+test("split keeps remaining statuses joined when token-speed sorts first or last", () => {
+  const h = fixture();
+  h.statuses.clear();
+  h.statuses.set("token-speed", "🚀 12 tok/s");
+  h.statuses.set("zzz", "Z status");
+  const display = attachNativeFooterToday(h.ctx);
+  let lines = h.render(100);
+  assert.equal(lines[2], "🚀 12 tok/s");
+  assert.equal(lines[3], "Z status");
+  h.statuses.delete("zzz");
+  h.statuses.set("aaa", "A status");
+  lines = h.render(100);
+  assert.equal(lines[2], "🚀 12 tok/s");
+  assert.equal(lines[3], "A status");
+  display.dispose();
+});
+
+test("ANSI-styled token-speed text splits without breaking escape sequences", () => {
+  const h = fixture();
+  h.statuses.clear();
+  h.statuses.set("mcp", "\u001b[2m🔌 MCP\u001b[0m");
+  h.statuses.set("token-speed", "🚀 \u001b[36m143\u001b[0m tok/s\u001b[2m · TTFT 1.6s\u001b[0m");
+  const display = attachNativeFooterToday(h.ctx);
+  const lines = h.render(100);
+  assert.equal(lines[2], "🚀 \u001b[36m143\u001b[0m tok/s\u001b[2m · TTFT 1.6s\u001b[0m");
+  assert.equal(lines[3], "\u001b[2m🔌 MCP\u001b[0m");
+  display.dispose();
+});
+
+test("a truncated status line is never split", () => {
+  const h = fixture();
+  h.statuses.clear();
+  h.statuses.set("mcp", "🔌 MCP: 2 servers enabled");
+  h.statuses.set("token-speed", "🚀 143 tok/s · TTFT 1.6s · 121 tok/s");
+  const display = attachNativeFooterToday(h.ctx);
+  for (const width of [10, 20, 30]) {
+    assert.deepEqual(h.render(width), h.native.render(width));
+    for (const line of h.render(width)) assert.ok(visibleWidth(line) <= width);
+  }
+  display.dispose();
+});
+
+test("host-sanitized token-speed text still matches the rendered status line", () => {
+  const h = fixture();
+  h.statuses.clear();
+  h.statuses.set("token-speed", "🚀 12  tok/s\n");
+  h.statuses.set("worktime", "47s");
+  const display = attachNativeFooterToday(h.ctx);
+  const lines = h.render(100);
+  assert.equal(lines[2], "🚀 12 tok/s");
+  assert.equal(lines[3], "47s");
+  display.dispose();
+});

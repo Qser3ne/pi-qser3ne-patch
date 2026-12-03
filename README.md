@@ -45,7 +45,7 @@ pi install git:github.com/Qser3ne/pi-qser3ne-patch
 
 本包不再集成 pi-statusline，也不提供 `/statusline`。通过薄包装复用当前 Pi 原版 footer 实例，在第二行隐藏原版会话统计（`↑ / ↓ / R / W / CH`）、费用金额及 `(sub)`，并在对齐空白中加入今日统计；不复制原版渲染逻辑，也不改动真实用量与费用记录。已安装独立 pi-statusline 时，保持其扩展入口禁用（`extensions: []`）或移除该包，否则仍会被它接管 UI。旧 `pi-statusline.json` 不再读取，无需删除。
 
-今日统计在原版上下文一行显示，例如 `📊 today 12.3M CH 85.2%`，不在扩展状态行重复。仅填入原有空白，空间不足时隐藏，不挤掉保留的上下文、`(auto)` 和模型信息。额度、Fast、Daybreak、速度仍作为扩展状态显示。宿主不兼容或已有其他 footer 接管时，不抢占 UI，回退标准 `setStatus()` 并提示位置未应用。独立 `pi-token-usage` 保持启用，不会重复注册 `/token`。
+今日统计在原版上下文一行显示，例如 `📊 today 12.3M CH 85.2%`，不在扩展状态行重复。仅填入原有空白，空间不足时隐藏，不挤掉保留的上下文、`(auto)` 和模型信息。额度、Fast、Daybreak 仍作为扩展状态显示；速度在统计行下方独占一行，其余状态保持原拼接行（宿主截断时不拆分）。宿主不兼容或已有其他 footer 接管时，不抢占 UI，回退标准 `setStatus()` 并提示位置未应用。独立 `pi-token-usage` 保持启用，不会重复注册 `/token`。
 
 加载后检查 `/fast`、`/usage` 没有重复数字后缀，且不再出现本包的 `/statusline`。来源、许可证和再生操作见 [pi-usage](vendor/pi-usage/README.md) 和 [纯 token 统计模块](vendor/pi-token-usage/README.md)。本地开发版与固定 Git 版本的区别见 [状态项操作页](docs/rolling-token-status.md)。
 

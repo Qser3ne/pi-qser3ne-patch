@@ -1,5 +1,6 @@
 import { FooterComponent, type ExtensionContext } from "@earendil-works/pi-coding-agent";
 import { visibleWidth, type Component, type TUI } from "@earendil-works/pi-tui";
+import { STATUS_KEY as TOKEN_SPEED_STATUS_KEY } from "./token-speed.ts";
 
 const STATUS_KEY = "today-token-usage";
 const WIDGET_KEY = "qser3ne:find-native-footer";
@@ -45,6 +46,29 @@ function hideSessionStats(line: string): string {
     + line.slice(gap.index + gap[0].length);
 }
 
+/** Mirror the host's single-line status sanitization so published text matches the rendered row. */
+function sanitizeStatus(text: string): string {
+  return text.replace(/[\r\n\t]/g, " ").replace(/ +/g, " ").trim();
+}
+
+/** Move token-speed onto its own row between native stats and the remaining statuses. */
+function splitTokenSpeed(lines: string[], native: FooterComponent): string[] {
+  const row = lines[2];
+  if (row === undefined) return lines;
+  // footerData is TS-private but a plain field; stay defensive against host changes.
+  const provider = (native as unknown as { footerData?: { getExtensionStatuses?: () => ReadonlyMap<string, string> } }).footerData;
+  const raw = provider?.getExtensionStatuses?.().get(TOKEN_SPEED_STATUS_KEY);
+  if (typeof raw !== "string") return lines;
+  const speed = sanitizeStatus(raw);
+  if (!speed) return lines;
+  const at = row.indexOf(speed);
+  if (at < 0) return lines; // Truncated or restyled by the host: keep native rendering.
+  const before = row.slice(0, at).trimEnd();
+  const after = row.slice(at + speed.length).replace(/^ /, "");
+  const rest = [before, after].filter(Boolean).join(" ");
+  return rest ? [lines[0], lines[1], speed, rest] : [lines[0], lines[1], speed];
+}
+
 /** Reuse the host-owned instance, including its live session and settings. */
 export function attachNativeFooterToday(ctx: ExtensionContext): { setText(text: string): void; dispose(): void } {
   let native: FooterComponent | undefined;
@@ -80,7 +104,7 @@ export function attachNativeFooterToday(ctx: ExtensionContext): { setText(text: 
               lines[1] = hideSessionStats(lines[1]);
               if (!ambiguous) lines[1] = insertToday(lines[1], text);
             }
-            return lines;
+            return active ? splitTokenSpeed(lines, original) : lines;
           },
           invalidate: () => original.invalidate(),
           dispose() { active = false; }, // The native instance belongs to Pi, not this extension.
