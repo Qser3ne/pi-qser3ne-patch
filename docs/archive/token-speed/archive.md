@@ -59,6 +59,21 @@ TTFT SHALL 从请求发出事件到首个 delta 计算，保留最近 5 次请�
 - **THEN** SHALL 聚合时间窗口内的记录
 - **AND** 新会话 SHALL 清空记录与 TTFT 样本，不继承上一会话统计
 
+### Requirement: 独立状态行
+
+本包的原生 footer 薄包装生效时，token-speed 状态 SHALL 独占一行，位于原生统计行之后、其余扩展状态之前；其余状态 SHALL 保持宿主的字母序拼接与截断规则。状态行被宿主截断或薄包装未生效时 SHALL 保持原生单行渲染，MUST 不拆分或重建。
+
+#### Scenario: 与 MCP 等状态共存
+
+- **WHEN** 扩展状态同时包含 token-speed 与其他状态（如 MCP、工作计时）
+- **THEN** SHALL 在统计行下一行单独显示 token-speed，其余状态拼接在再下一行
+- **AND** 仅有 token-speed 时 SHALL 不产生空状态行
+
+#### Scenario: 窄终端截断
+
+- **WHEN** 宿主已把拼接状态行截断到终端宽度，token-speed 文本不完整
+- **THEN** SHALL 保持原生截断渲染，MUST 不拆出不完整的速度行
+
 ### Requirement: 数值显示
 
 速度小于 100 时 SHALL 保留一位小数，达到 100 时 SHALL 显示整数；TTFT 小于 1000ms 时 SHALL 显示毫秒，否则 SHALL 以一位小数秒显示。
