@@ -67,7 +67,7 @@ test("native footer wrapper reflows host information and retains Daybreak status
     assert.ok(lines[1].includes("📊 today 16.5M CH 97.2%"));
     assert.ok(original[1].includes("$0.000 (sub)"));
     assert.ok(!lines[1].includes("$")); assert.ok(!lines[1].includes("(sub)"));
-    assert.equal(stripTerminalSequences(lines[1]), "🧠10.0%/100k (auto) 📊 today 16.5M CH 97.2%");
+    assert.equal(stripTerminalSequences(lines[1]), "🧠 10.0%/100k 📊 today 16.5M CH 97.2%");
     for (const width of [8, 16, 40, 100, 160]) {
       for (const line of container.children[0].render(width)) assert.ok(visibleWidth(line) <= width);
     }

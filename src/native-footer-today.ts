@@ -131,7 +131,7 @@ export function attachNativeFooterToday(ctx: ExtensionContext): { setText(text: 
               const timing = timingAt >= 0 ? rest.splice(timingAt, 1) : [];
               rest.unshift(mcp, ...timing);
             }
-            const stats = ["🧠" + rows.context, sanitizeStatus(text), ...quota].filter(Boolean).join(" ");
+            const stats = ["🧠 " + rows.context.replace(" (auto)", ""), sanitizeStatus(text), ...quota].filter(Boolean).join(" ");
             const ellipsis = theme.fg("dim", "...");
             const result = [alignModel(rows.path, rows.model, width, ellipsis), truncate(stats, width, ellipsis)];
             if (rest.length) result.push(truncate(rest.map(([, value]) => value).join(" "), width, ellipsis));

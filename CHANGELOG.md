@@ -2,6 +2,8 @@
 
 ## [Unreleased]
 
+- Display context as `🧠 60.7%/272k`: add a space after the icon and hide the `(auto)` annotation without changing auto-compaction behavior.
+
 - Reflow the host-owned footer into three rows: path/branch left and provider/model/thinking right; 🧠 context, today and quotas; then MCP, timing and remaining extension statuses. Preserve live host information, ANSI/Unicode-safe truncation, compatibility fallback and native-instance restoration.
 - Simplify timing to `🚀 63.7 tok/s · 5.5s`: keep the weighted ten-minute generation speed and five-request mean first-token latency, without the TTFT label or the separate instantaneous/message-speed value. No separate speed row. Earlier footer layout entries below describe superseded development history.
 

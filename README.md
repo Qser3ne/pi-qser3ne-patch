@@ -47,11 +47,11 @@ pi install git:github.com/Qser3ne/pi-qser3ne-patch
 
 ```text
 ~/application/pi-extensions (main)                   (openai-codex) gpt-6.1-sol • high
-🧠3.3%/272k (auto) 📊 today 37.7M CH 97.4% 🎫 codex 97% ↻ 4d8h
+🧠 3.3%/272k 📊 today 37.7M CH 97.4% 🎫 codex 97% ↻ 4d8h
 🔌 MCP: 2 servers enabled 🚀 63.7 tok/s · 5.5s 0s
 ```
 
-第一行路径/分支在左，provider/模型/思考等级在右；第二行依次为上下文、today、额度，不重复到扩展状态行。第三行以 MCP 开头，随后是最近 10 分钟平均速度和首 token 平均延迟（不显示 TTFT 标签），其余状态保留相对字母序；不再展示第一个瞬时/单消息速度，也不为速度另起一行。无数据的项不编造数值；没有其他状态时不生成空白第三行。窄屏按列宽截断，不额外换行。宿主不兼容或已有其他 footer 接管时，不抢占 UI，today 回退标准 `setStatus()` 并提示布局未应用。独立 `pi-token-usage` 保持启用，不会重复注册 `/token`。
+第一行路径/分支在左，provider/模型/思考等级在右；第二行依次为上下文、today、额度，不重复到扩展状态行；图标后保留一个空格，隐藏 `(auto)` 文字但不关闭自动压缩。第三行以 MCP 开头，随后是最近 10 分钟平均速度和首 token 平均延迟（不显示 TTFT 标签），其余状态保留相对字母序；不再展示第一个瞬时/单消息速度，也不为速度另起一行。无数据的项不编造数值；没有其他状态时不生成空白第三行。窄屏按列宽截断，不额外换行。宿主不兼容或已有其他 footer 接管时，不抢占 UI，today 回退标准 `setStatus()` 并提示布局未应用。独立 `pi-token-usage` 保持启用，不会重复注册 `/token`。
 
 加载后检查 `/fast`、`/usage` 没有重复数字后缀，且不再出现本包的 `/statusline`。来源、许可证和再生操作见 [pi-usage](vendor/pi-usage/README.md) 和 [纯 token 统计模块](vendor/pi-token-usage/README.md)。本地开发版与固定 Git 版本的区别见 [状态项操作页](docs/rolling-token-status.md)。
 

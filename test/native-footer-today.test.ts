@@ -59,6 +59,21 @@ function addUsage(h: ReturnType<typeof fixture>) {
   return entries;
 }
 
+test("context icon has a space and auto is hidden without disabling auto-compaction", () => {
+  const h = fixture();
+  h.session.getContextUsage = () => ({ contextWindow: 272000, percent: 60.7 });
+  h.session.state.model.id = "model (auto)";
+  const display = attachNativeFooterToday(h.ctx);
+  for (const enabled of [true, false]) {
+    h.native.setAutoCompactEnabled(enabled);
+    const lines = plain(h.render(160));
+    assert.equal(lines[1], "🧠 60.7%/272k");
+    assert.ok(lines[0].includes("model (auto)"), "only the context annotation is hidden");
+    assert.equal(plain(h.native.render(160))[1].includes("60.7%/272k (auto)"), enabled);
+  }
+  display.dispose();
+});
+
 test("three rows align path/model, context/today/quota, then MCP/timing/other statuses", () => {
   const h = fixture(), original = h.native.render(160);
   h.statuses.set("usage", "🎫 codex 97% ↻ 4d8h");
@@ -72,7 +87,7 @@ test("three rows align path/model, context/today/quota, then MCP/timing/other st
   assert.ok(lines[0].startsWith("~/application/pi-extensions (main)"));
   assert.ok(lines[0].endsWith("(openai-codex) gpt-6.1-sol • high"));
   assert.equal(visibleWidth(lines[0]), 160);
-  assert.equal(lines[1], "🧠3.3%/272k (auto) 📊 today 37.7M CH 97.4% 🎫 codex 97% ↻ 4d8h");
+  assert.equal(lines[1], "🧠 3.3%/272k 📊 today 37.7M CH 97.4% 🎫 codex 97% ↻ 4d8h");
   assert.equal(lines[2], "🔌 MCP: 2 servers enabled 🚀 63.7 tok/s · 5.5s 0s");
   assert.equal(h.statuses.has("today-token-usage"), false);
   display.setText("📊 today 42M CH 99.0%");
@@ -89,12 +104,12 @@ test("quota is routed by key, including updates, removals and equal unrelated te
   h.statuses.set("sub2api-usage", "📊 alias 80%");
   h.statuses.set("other", "🎫 same");
   const display = attachNativeFooterToday(h.ctx);
-  assert.equal(plain(h.render(160))[1], "🧠3.3%/272k (auto) 📊 alias 80% 🎫 same");
+  assert.equal(plain(h.render(160))[1], "🧠 3.3%/272k 📊 alias 80% 🎫 same");
   assert.equal(plain(h.render(160))[2], "🎫 same");
   h.statuses.set("usage", "🎫 new"); h.statuses.delete("sub2api-usage");
-  assert.equal(plain(h.render(160))[1], "🧠3.3%/272k (auto) 🎫 new");
+  assert.equal(plain(h.render(160))[1], "🧠 3.3%/272k 🎫 new");
   h.statuses.delete("usage");
-  assert.equal(plain(h.render(160))[1], "🧠3.3%/272k (auto)");
+  assert.equal(plain(h.render(160))[1], "🧠 3.3%/272k");
   display.dispose();
 });
 
@@ -138,7 +153,7 @@ test("live model, thinking, routed model, branch, auto, context and session name
   const lines = plain(h.render(180));
   assert.match(lines[0], /\(feature\) • 本次会话/);
   assert.ok(lines[0].endsWith("(local) 本地  模型 • thinking off → actual • low"));
-  assert.equal(lines[1], "🧠95.0%/100k");
+  assert.equal(lines[1], "🧠 95.0%/100k");
   assert.ok(h.render(180)[1].includes("\u001b["), "host context warning color retained");
   display.dispose();
 });
@@ -158,7 +173,7 @@ test("narrow terminals truncate from full native data without leaking counters o
     for (const line of lines) assert.ok(visibleWidth(line) <= width, `width ${width}: ${line}`);
     assert.doesNotMatch(lines[1], /[↑↓$]|R35|W1|CH99|\(sub\)/, `width ${width}`);
   }
-  assert.ok(plain(h.render(25))[1].startsWith("🧠3.3%/272k (auto)"), "context survives native narrow truncation");
+  assert.ok(plain(h.render(25))[1].startsWith("🧠 3.3%/272k"), "context survives native narrow truncation");
   display.dispose();
 });
 
@@ -171,7 +186,7 @@ test("Unicode paths/models and long internal model spaces do not become padding"
   const lines = plain(h.render(160));
   assert.ok(lines[0].startsWith("/测试/🧪 (main)"));
   assert.ok(lines[0].endsWith("local" + " ".repeat(30) + "模型🧪 • high"));
-  assert.equal(lines[1], "🧠3.3%/272k (auto) 📊 today 16M CH 90.0%");
+  assert.equal(lines[1], "🧠 3.3%/272k 📊 today 16M CH 90.0%");
   for (const width of [1, 2, 8, 25, 40, 90]) {
     for (const line of h.render(width)) assert.ok(visibleWidth(line) <= width);
   }
@@ -186,7 +201,7 @@ test("session accounting stays intact and stats-like model/status text is not st
   const display = attachNativeFooterToday(h.ctx);
   assert.ok(plain(h.render(180))[0].endsWith("↑629k R35M CH99.8% $9.999 (sub) • high"));
   assert.equal(plain(h.render(180))[2], "↑629k ↓76k R35M CH99.8%");
-  assert.equal(plain(h.render(180))[1], "🧠3.3%/272k (auto)");
+  assert.equal(plain(h.render(180))[1], "🧠 3.3%/272k");
   assert.equal(h.session.sessionManager.getEntries(), entries);
   assert.deepEqual(h.native.render(180), original);
   display.dispose(); assert.deepEqual(h.render(180), original);
@@ -263,7 +278,7 @@ test("standalone output/cache counters do not obstruct context extraction", () =
       cost: { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, total: 0 },
     } } }];
     const display = attachNativeFooterToday(h.ctx);
-    assert.equal(plain(h.render(160))[1], "🧠3.3%/272k (auto)");
+    assert.equal(plain(h.render(160))[1], "🧠 3.3%/272k");
     display.dispose();
   }
 });
@@ -272,7 +287,7 @@ test("unknown context usage retains the host question mark", () => {
   const h = fixture();
   h.session.getContextUsage = () => ({ contextWindow: 272000, percent: null });
   const display = attachNativeFooterToday(h.ctx);
-  assert.equal(plain(h.render(160))[1], "🧠?/272k (auto)");
+  assert.equal(plain(h.render(160))[1], "🧠 ?/272k");
   display.dispose();
 });
 
