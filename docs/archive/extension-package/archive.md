@@ -18,7 +18,7 @@
 
 ### Requirement: 状态栏共存
 
-本包 SHALL 由内置的兼容状态栏统一管理 TUI footer；额度、Daybreak、速度及 Fast 等能力 SHALL 继续使用各自命名的扩展状态项。状态栏兼容及今日统计 MUST 遵守 [rolling-token-status](../rolling-token-status/archive.md)。
+本包 SHALL 通过原生 footer 薄包装重排实时内容；额度、Daybreak、速度及 Fast 等能力 SHALL 继续使用各自命名的扩展状态项。状态栏布局、兼容及今日统计 MUST 遵守 [rolling-token-status](../rolling-token-status/archive.md)。
 
 #### Scenario: 多项状态同时存在
 

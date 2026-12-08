@@ -6,15 +6,21 @@
 
 ## Requirements
 
-### Requirement: 集成状态栏兼容
+### Requirement: 原生状态栏兼容
 
-本包 SHALL 提供兼容 pi-statusline 0.50.2 的单一 footer owner 与 /statusline 命令，沿用 getAgentDir() 下的 pi-statusline.json，以及外观、菜单、布局、扩展状态显示能力。独立 pi-statusline 入口 MUST 保持禁用以避免重复命令或 footer 竞争；本包 MUST 不自动改写全局包来源或禁用其他扩展。
+本包 SHALL 复用宿主原生 footer 的实时路径、上下文、模型及设置，重排为三行，MUST 不要求第三方状态栏。宿主不兼容或已有其他 footer owner 时 SHALL 不抢占 UI，今日统计回退标准状态项并提示；关闭或重载 SHALL 恢复同一原生实例，不销毁宿主组件。
 
 #### Scenario: 加载统一扩展
 
-- **WHEN** 在 TUI 启用本包且未并行启用其他 footer owner
-- **THEN** SHALL 保留现有状态栏配置和其他能力的状态项，提供 /statusline
+- **WHEN** 在 TUI 启用本包且宿主兼容、未并行启用其他 footer owner
+- **THEN** SHALL 显示三行布局并保留其他扩展状态
 - **AND** MUST 不额外注册 /token 或 /token-usage，独立查询扩展可继续提供这些命令
+
+#### Scenario: 宿主布局不兼容或被其他扩展替换
+
+- **WHEN** 不能安全识别原生布局，或其他 footer owner 替换了本包包装
+- **THEN** SHALL 保持宿主或新 owner 的渲染，不擅自重建未知行或抢占恢复
+- **AND** 回退状态 SHALL 随包装销毁或会话关闭而清理
 
 ### Requirement: 当前模型列表的今日窗口
 
@@ -35,18 +41,18 @@
 
 ### Requirement: 总量和缓存率显示
 
-原生段名 SHALL 保留 usage24h 以兼容已有配置，菜单及帮助 SHALL 描述今日零点至当前的统计范围，默认仅以一个 📊 图标作前缀，显示例如 `📊 12.3M CH 85.2%`，MUST 不额外显示 24h 文字。总量 SHALL 使用报告 totalTokens，按 K/M/B 紧凑格式显示；缓存率 SHALL 使用窗口总 cacheRead / (input + cacheRead + cacheWrite)，显示一位小数，MUST 不把输出加入分母或平均每条消息的命中率。
+今日统计 SHALL 以 `📊 today` 为前缀，显示例如 `📊 today 12.3M CH 85.2%`，MUST 不额外显示 24h 文字或在扩展状态行重复。总量 SHALL 使用报告 totalTokens，按 K/M/B 紧凑格式显示；缓存率 SHALL 使用窗口总 cacheRead / (input + cacheRead + cacheWrite)，显示一位小数，MUST 不把输出加入分母或平均每条消息的命中率。
 
 #### Scenario: 累计后展示
 
 - **WHEN** 窗口总量为 12300000，普通输入 1000000、缓存读取 8520000、缓存写入 480000
-- **THEN** 默认段 SHALL 显示 `📊 12.3M CH 85.2%`
+- **THEN** SHALL 显示 `📊 today 12.3M CH 85.2%`
 
 #### Scenario: 加载、空值或失败
 
 - **WHEN** 首次扫描尚未返回、输入分母为零或查询失败
-- **THEN** SHALL 分别显示 `📊 …`、`CH —` 或 `📊 unavailable`
-- **AND** 无用量的有效报告 SHALL 显示 `📊 0 CH —`，不得把查询失败伪装成准确的零
+- **THEN** SHALL 分别显示 `📊 today …`、`CH —` 或 `📊 today unavailable`
+- **AND** 无用量的有效报告 SHALL 显示 `📊 today 0 CH —`，不得把查询失败伪装成准确的零
 
 #### Scenario: 报告包含警告
 
@@ -54,22 +60,36 @@
 - **THEN** SHALL 仍直接显示总量和缓存率，MUST 不在总量前添加 `~`
 - **AND** 警告存在与否 MUST 不改变统计数值或缓存率口径
 
-### Requirement: 布局与显式配置
+### Requirement: 三行布局
 
-默认布局 SHALL 将 usage24h 放在 context 后；现有 context、time 相邻的布局 SHALL 显示为 context、usage24h、time。旧配置存在 context 且未显式设置 usage24h 段或其 segmentText 时 SHALL 只在内存插入；空布局和没有 context 的旧布局 SHALL 保持原样。显式 segmentText.usage24h SHALL 作为用户布局标记，未列入 segments 时 MUST 不自动插回。
+第一行 SHALL 左侧显示原生路径、分支及可用会话名，右侧显示 provider、模型、思考等级及可用路由提示；第二行 SHALL 依次显示以 🧠 为前缀的上下文/auto、today、额度；第三行 SHALL 以 MCP 开头，紧接 token-speed，再展示其余状态的相对字母序。各状态 SHALL 按 key 分流，而非按文本猜测；MUST 不重复额度、不为速度另起第四行。
 
-#### Scenario: 读取旧布局或保存新布局
+#### Scenario: 同时显示实时状态
 
-- **WHEN** 读取旧的 context、time 布局
-- **THEN** SHALL 在 context 后插入统计段，但不写回文件
-- **AND** 在菜单保存布局时 SHALL 保留显式段配置，使隐藏、重排或换行在重载后仍有效
-- **AND** segmentText.usage24h 的 prefix/suffix SHALL 支持安全单行文字，与其他段采用相同校验
+- **WHEN** today、额度、MCP、速度和工作计时均可用
+- **THEN** 第二行 SHALL 包含 `🧠3.3%/272k (auto) 📊 today 37.7M CH 97.4% 🎫 codex 97% ↻ 4d8h` 形式的实时数值
+- **AND** 第三行 SHALL 为 `🔌 MCP: 2 servers enabled 🚀 63.7 tok/s · 5.5s 0s` 形式；速度与延迟口径 SHALL 遵守 [token-speed](../token-speed/archive.md)
+
+#### Scenario: 数据变化与状态缺失
+
+- **WHEN** 模型、思考等级、分支、上下文、auto 或扩展状态更新或删除
+- **THEN** SHALL 在下次渲染反映实时内容；不同 key 的相同文本不得相互误删
+- **AND** 没有剩余扩展状态时 SHALL 不输出空白第三行；无 MCP 时 timing SHALL 按其 key 的相对字母序加入其他状态
 
 #### Scenario: 终端变窄
 
 - **WHEN** 一行超过可用宽度
-- **THEN** SHALL 沿用响应式段省略机制，context 的保留优先级高于 usage24h，MUST 不输出超宽行
-- **AND** SHALL 支持已有颜色预设、ANSI-256 回退及多行布局
+- **THEN** SHALL 按可见列宽安全截断，保留 ANSI 配色及完整宽字符，不增加换行或输出超宽行
+- **AND** 第一行 SHALL 先缩短路径，在宽度允许时为路径保留最多 12 列的前缀空间；第二行 SHALL 保持上下文、today、额度的展示顺序
+
+### Requirement: 隐藏会话统计而保留真实记录
+
+会话输入、输出、缓存读写、单次缓存率、费用及订阅标签 SHALL 仅在状态栏统计展示中隐藏，MUST 不修改真实用量或费用记录。
+
+#### Scenario: 计费数据与类似统计文字并存
+
+- **WHEN** 会话有用量且模型名或其他扩展状态包含类似 `↑629k`、`$9.999 (sub)` 的文本
+- **THEN** SHALL 仅移除原生会话统计字段，保留模型及其他状态的文字；关闭包装后原生统计 SHALL 恢复
 
 ### Requirement: 异步刷新与迟到结果隔离
 
