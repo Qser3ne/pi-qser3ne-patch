@@ -140,11 +140,11 @@ test("unified entry retains token timing and all shutdown handlers", async (t) =
   await h.emit("message_start", { message });
   h.advance(700);
   await h.emit("message_update", { assistantMessageEvent: { type: "text_delta", delta: "hello" } });
-  assert.match(h.statuses.get("token-speed") ?? "", /TTFT 800ms/);
+  assert.equal(h.statuses.get("token-speed"), "800ms");
   h.advance(500);
   await h.emit("message_update", { assistantMessageEvent: { type: "text_delta", delta: "world" } });
   await h.emit("message_end", { message });
-  assert.match(h.statuses.get("token-speed")!, /40\.0 tok\/s/);
+  assert.equal(h.statuses.get("token-speed"), "🚀 40.0 tok/s · 800ms");
   await h.emit("session_shutdown", { reason: "reload" });
   assert.equal(h.statuses.size, 0);
 });

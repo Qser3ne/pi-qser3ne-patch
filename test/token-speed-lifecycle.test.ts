@@ -57,7 +57,7 @@ function setup(t: TestContext, mode: ExtensionContext["mode"] = "tui") {
       message,
       assistantMessageEvent: { type, contentIndex: 0, delta: "hello", partial: message },
     } as MessageUpdateEvent),
-    end: () => emit({ type: "message_end", message }),
+    end: (output = 20) => emit({ type: "message_end", message: { ...message, usage: { ...message.usage, output } } }),
   };
 }
 
@@ -65,12 +65,12 @@ for (const type of ["text_delta", "thinking_delta", "toolcall_delta"] as const) 
   test(`TTFT is visible on the first ${type}, before speed is available`, async (t) => {
     const h = setup(t);
     await h.start();
-    assert.equal(h.status(), "🚀 --");
+    assert.equal(h.status(), undefined);
     h.advance(800);
     await h.delta(type);
-    assert.equal(h.status(), "🚀 -- · TTFT 800ms");
+    assert.equal(h.status(), "800ms");
     await h.end();
-    assert.equal(h.status(), "🚀 -- · TTFT 800ms");
+    assert.equal(h.status(), "800ms");
   });
 }
 
@@ -82,14 +82,14 @@ test("TTFT remains visible while waiting for the next message, even if it has no
   h.advance(500);
   await h.delta();
   await h.end();
-  assert.equal(h.status(), "🚀 40.0 tok/s · TTFT 800ms · 40.0 tok/s");
+  assert.equal(h.status(), "🚀 40.0 tok/s · 800ms");
 
   h.advance(10000);
   await h.start();
-  assert.equal(h.status(), "🚀 -- · TTFT 800ms · 40.0 tok/s");
+  assert.equal(h.status(), "🚀 40.0 tok/s · 800ms");
   h.advance(1000);
   await h.end();
-  assert.equal(h.status(), "🚀 -- · TTFT 800ms · 40.0 tok/s");
+  assert.equal(h.status(), "🚀 40.0 tok/s · 800ms");
 });
 
 test("the first delta updates the retained TTFT average without waiting for speed", async (t) => {
@@ -101,7 +101,7 @@ test("the first delta updates the retained TTFT average without waiting for spee
   await h.start();
   h.advance(1200);
   await h.delta();
-  assert.equal(h.status(), "🚀 -- · TTFT 1.0s");
+  assert.equal(h.status(), "1.0s");
 });
 
 test("a zero-millisecond TTFT is still a valid visible sample", async (t) => {
@@ -109,7 +109,7 @@ test("a zero-millisecond TTFT is still a valid visible sample", async (t) => {
   await h.start();
   await h.delta();
   await h.end();
-  assert.equal(h.status(), "🚀 -- · TTFT 0ms");
+  assert.equal(h.status(), "0ms");
 });
 
 test("starting a new session clears previous TTFT samples", async (t) => {
@@ -120,7 +120,7 @@ test("starting a new session clears previous TTFT samples", async (t) => {
   await h.end();
   await h.emit({ type: "session_start", reason: "new" });
   await h.start();
-  assert.equal(h.status(), "🚀 --");
+  assert.equal(h.status(), undefined);
 });
 
 for (const event of [
@@ -133,11 +133,49 @@ for (const event of [
     h.advance(800);
     await h.delta();
     await h.end();
-    assert.match(h.status()!, /TTFT 800ms/);
+    assert.equal(h.status(), "800ms");
     await h.emit(event);
     assert.equal(h.status(), undefined);
   });
 }
+
+test("only the weighted long-window speed precedes the unlabeled latency", async t => {
+  const h = setup(t);
+  await h.start(); h.advance(5500); await h.delta();
+  h.advance(10000); await h.delta(); await h.end(637);
+  assert.equal(h.status(), "🚀 63.7 tok/s · 5.5s");
+  await h.start(); h.advance(500); await h.delta();
+  h.advance(1000); await h.delta(); await h.end(100);
+  // (637 + 100) / (10 + 1) = 67; TTFT = (5500 + 500) / 2.
+  assert.equal(h.status(), "🚀 67.0 tok/s · 3.0s");
+});
+
+test("TTFT retains only the last five requests", async t => {
+  const h = setup(t);
+  for (const delay of [100, 200, 300, 400, 500, 600]) {
+    await h.start(); h.advance(delay); await h.delta(); await h.end();
+  }
+  assert.equal(h.status(), "400ms");
+});
+
+test("long-window speed expires during an active request without another delta", async t => {
+  t.mock.timers.enable({ apis: ["setInterval"] });
+  const h = setup(t);
+  await h.start(); h.advance(800); await h.delta();
+  h.advance(500); await h.delta(); await h.end();
+  await h.start();
+  assert.equal(h.status(), "🚀 40.0 tok/s · 800ms");
+  h.advance(600001); t.mock.timers.tick(250);
+  assert.equal(h.status(), "800ms");
+});
+
+test("estimated output remains a long-window fallback without a tilde", async t => {
+  const h = setup(t);
+  await h.start(); h.advance(800); await h.delta();
+  h.advance(500); await h.delta(); await h.end(0);
+  // Two five-character ASCII deltas estimate 2.5 tokens over 0.5 seconds.
+  assert.equal(h.status(), "🚀 5.0 tok/s · 800ms");
+});
 
 for (const mode of ["print", "json", "rpc"] as const) {
   test(`TTFT does not publish status in ${mode} mode`, async (t) => {

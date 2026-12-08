@@ -2,6 +2,9 @@
 
 ## [Unreleased]
 
+- Reflow the host-owned footer into three rows: path/branch left and provider/model/thinking right; 🧠 context, today and quotas; then MCP, timing and remaining extension statuses. Preserve live host information, ANSI/Unicode-safe truncation, compatibility fallback and native-instance restoration.
+- Simplify timing to `🚀 63.7 tok/s · 5.5s`: keep the weighted ten-minute generation speed and five-request mean first-token latency, without the TTFT label or the separate instantaneous/message-speed value. No separate speed row. Earlier footer layout entries below describe superseded development history.
+
 - Render the token-speed status on its own footer line between the native statistics row and the remaining extension statuses when the thin native-footer wrapper is active. Keep other statuses joined by host rules, leave truncated or unwrapped status lines untouched, and restore the native layout on disposal.
 
 - Add opt-in central-statistics today queries through the shared pi-token-usage configuration, UTC+8 calendar boundaries, strict global response validation and unavailable-on-failure semantics. Keep local defaults and the native footer unchanged; no duplicate uploader, SQLite initialization or token commands. The collector/query snapshot is pinned to the complete upstream commit; explicit development snapshots remain non-publishable.

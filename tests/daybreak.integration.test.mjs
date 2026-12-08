@@ -23,8 +23,8 @@ const runtimeRoots = Object.fromEntries(["pi-coding-agent", "pi-ai", "pi-tui"].m
 ]));
 const runtimeModules = Object.fromEntries(Object.entries(runtimeRoots).map(([name, root]) => [name, join(root, "dist/index.js")]));
 const codex = await import(pathToFileURL(join(runtimeRoots["@earendil-works/pi-ai"], "dist/api/openai-codex-responses.js")).href);
-const { visibleWidth } = await import(pathToFileURL(runtimeModules["@earendil-works/pi-tui"]).href);
-test("native footer wrapper preserves host rows and places today in row two", async () => {
+const { visibleWidth, stripTerminalSequences } = await import(pathToFileURL(runtimeModules["@earendil-works/pi-tui"]).href);
+test("native footer wrapper reflows host information and retains Daybreak status", async () => {
   const { FooterComponent } = await import(pathToFileURL(join(runtimeRoot, "dist/modes/interactive/components/footer.js")).href);
   const { initTheme } = await import(pathToFileURL(join(runtimeRoot, "dist/modes/interactive/theme/theme.js")).href);
   const { InteractiveMode } = await import(pathToFileURL(join(runtimeRoot, "dist/modes/interactive/interactive-mode.js")).href);
@@ -42,15 +42,17 @@ test("native footer wrapper preserves host rows and places today in row two", as
     },
     getContextUsage: () => ({ percent: 10, contextWindow: 100000 }),
   };
-  const native = new FooterComponent(session, {
+  const footerDataProvider = {
     getGitBranch: () => undefined, getAvailableProviderCount: () => 1,
     getExtensionStatuses: () => h.statuses,
-  });
+  };
+  const native = new FooterComponent(session, footerDataProvider);
   const container = { children: [native], clear() { this.children = []; }, addChild(child) { this.children.push(child); } };
   const ui = { children: [container], requestRender() {} };
-  const owner = { ui, footer: native, footerContainer: container, customFooter: undefined,
+  const owner = { ui, footer: native, footerDataProvider, footerContainer: container, customFooter: undefined,
     extensionWidgetsAbove: new Map(), extensionWidgetsBelow: new Map(), renderWidgets() {} };
-  const display = attachNativeFooterToday({ ui: {
+  const display = attachNativeFooterToday({ model: selected, ui: {
+    theme: { fg: (_color, text) => text },
     setWidget: (...args) => InteractiveMode.prototype.setExtensionWidget.apply(owner, args),
     setFooter: (factory) => InteractiveMode.prototype.setExtensionFooter.call(owner, factory),
     setStatus: () => assert.fail("successful wrapping must not duplicate today in extension statuses"),
@@ -59,19 +61,20 @@ test("native footer wrapper preserves host rows and places today in row two", as
   try {
     display.setText("📊 today 16.5M CH 97.2%");
     const lines = container.children[0].render(160), original = native.render(160);
-    assert.equal(lines[0], original[0]); assert.equal(lines[2], original[2]);
+    assert.ok(stripTerminalSequences(lines[0]).startsWith("/test"));
+    assert.ok(stripTerminalSequences(lines[0]).endsWith("(openai-codex) gpt-test"));
+    assert.equal(lines[2], original[2]);
     assert.ok(lines[1].includes("📊 today 16.5M CH 97.2%"));
     assert.ok(original[1].includes("$0.000 (sub)"));
     assert.ok(!lines[1].includes("$")); assert.ok(!lines[1].includes("(sub)"));
-    assert.ok(lines[1].includes("10.0%/100k")); assert.ok(lines[1].includes("gpt-test"));
+    assert.equal(stripTerminalSequences(lines[1]), "🧠10.0%/100k (auto) 📊 today 16.5M CH 97.2%");
     for (const width of [8, 16, 40, 100, 160]) {
       for (const line of container.children[0].render(width)) assert.ok(visibleWidth(line) <= width);
     }
     for (const width of [8, 16, 40]) {
-      const narrow = container.children[0].render(width), source = native.render(width);
-      assert.equal(narrow[0], source[0]); assert.equal(narrow[2], source[2]);
+      const narrow = container.children[0].render(width);
+      assert.equal(narrow[2], native.render(width)[2]);
       assert.ok(!narrow[1].includes("$")); assert.ok(!narrow[1].includes("(sub)"));
-      assert.ok(!narrow[1].includes("📊 today"));
     }
     await h.command("off");
     assert.equal(container.children[0].render(160).length, 2);

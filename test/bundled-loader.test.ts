@@ -130,9 +130,10 @@ test("production-only package loads through Pi's bundled loader and is selectabl
         },
       },
     };
+    footerOwner.footerDataProvider = { getGitBranch: () => undefined, getAvailableProviderCount: () => 0, getExtensionStatuses: () => statuses };
     footerOwner.footer = new host.FooterComponent({
       state: {}, sessionManager: ctx.sessionManager, getContextUsage: () => undefined,
-    }, { getGitBranch: () => undefined, getAvailableProviderCount: () => 0, getExtensionStatuses: () => statuses });
+    }, footerOwner.footerDataProvider);
     footerOwner.footer.dispose = () => assert.fail("wrapper must not dispose host-owned footer");
     footerContainer.addChild(footerOwner.footer);
     assert.match(footerOwner.footer.render(160)[1], /↑629k/, "real native footer exposes seeded usage before wrapping");
@@ -151,6 +152,16 @@ test("production-only package loads through Pi's bundled loader and is selectabl
       }
       assert.ok(render()[1].includes("📊 today 200 CH 80.0%"));
       assert.equal(statuses.has("today-token-usage"), false, "no duplicate on extension status row");
+      statuses.set("mcp", "🔌 MCP: 2 servers enabled");
+      statuses.set("token-speed", "🚀 63.7 tok/s · 5.5s");
+      statuses.set("usage", "🎫 codex 97% ↻ 4d8h");
+      statuses.set("worktime", "0s");
+      assert.equal(render().length, 3, "real bundle must apply the three-row layout");
+      assert.ok(render()[0].includes("no-model"), "native model text moved to row one");
+      assert.ok(render()[1].includes("🧠"));
+      assert.ok(render()[1].includes("🎫 codex 97% ↻ 4d8h"));
+      assert.equal(render()[2], "🔌 MCP: 2 servers enabled 🚀 63.7 tok/s · 5.5s 0s");
+      statuses.clear();
       const serverId=randomUUID();let offline=false,queries=0;
       t.mock.method(globalThis,"fetch",async (url:any,init:any)=>{
         if(offline)throw Error("stats offline");
