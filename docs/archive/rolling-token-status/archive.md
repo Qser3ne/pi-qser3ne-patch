@@ -62,17 +62,17 @@
 
 ### Requirement: 三行布局
 
-第一行 SHALL 左侧显示原生路径、分支及可用会话名，右侧显示 provider、模型、思考等级及可用路由提示；第二行 SHALL 依次显示以 🧠 为前缀的上下文/auto、today、额度；第三行 SHALL 以 MCP 开头，紧接 token-speed，再展示其余状态的相对字母序。各状态 SHALL 按 key 分流，而非按文本猜测；MUST 不重复额度、不为速度另起第四行。
+第一行 SHALL 左侧显示原生路径、分支及可用会话名，右侧显示 provider、模型、思考等级及可用路由提示；第二行 SHALL 依次显示以 `🧠 `（图标后一个空格）为前缀的上下文、today、额度；MUST 隐藏上下文的 `(auto)` 文字但不改变实际自动压缩开关；第三行 SHALL 以 MCP 开头，紧接 token-speed，再展示其余状态的相对字母序。各状态 SHALL 按 key 分流，而非按文本猜测；MUST 不重复额度、不为速度另起第四行。
 
 #### Scenario: 同时显示实时状态
 
 - **WHEN** today、额度、MCP、速度和工作计时均可用
-- **THEN** 第二行 SHALL 包含 `🧠3.3%/272k (auto) 📊 today 37.7M CH 97.4% 🎫 codex 97% ↻ 4d8h` 形式的实时数值
+- **THEN** 第二行 SHALL 包含 `🧠 3.3%/272k 📊 today 37.7M CH 97.4% 🎫 codex 97% ↻ 4d8h` 形式的实时数值
 - **AND** 第三行 SHALL 为 `🔌 MCP: 2 servers enabled 🚀 63.7 tok/s · 5.5s 0s` 形式；速度与延迟口径 SHALL 遵守 [token-speed](../token-speed/archive.md)
 
 #### Scenario: 数据变化与状态缺失
 
-- **WHEN** 模型、思考等级、分支、上下文、auto 或扩展状态更新或删除
+- **WHEN** 模型、思考等级、分支、上下文或扩展状态更新或删除
 - **THEN** SHALL 在下次渲染反映实时内容；不同 key 的相同文本不得相互误删
 - **AND** 没有剩余扩展状态时 SHALL 不输出空白第三行；无 MCP 时 timing SHALL 按其 key 的相对字母序加入其他状态
 
